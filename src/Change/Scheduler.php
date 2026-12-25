@@ -20,9 +20,6 @@ class Scheduler {
 	public const HOOK  = 'perfsp_apply_change';
 	public const GROUP = 'perfsp';
 
-	/** The message Validator gives a product that already has a change waiting. */
-	private const WAITING_ERROR = 'Already has a change waiting. Cancel it first.';
-
 	/** Rows read per page when rescheduling. */
 	private const PAGE = 100;
 
@@ -150,7 +147,7 @@ class Scheduler {
 		// A row that now has a waiting change but was valid when the token was made.
 		$late = array();
 		foreach ( $marked['rows'] as $i => $row ) {
-			if ( isset( $shown[ $row['product_id'] ] ) && in_array( self::WAITING_ERROR, $row['errors'], true ) ) {
+			if ( isset( $shown[ $row['product_id'] ] ) && in_array( Validator::waiting_message(), $row['errors'], true ) ) {
 				$late[] = $i;
 			}
 		}

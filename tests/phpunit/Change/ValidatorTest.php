@@ -130,6 +130,52 @@ class ValidatorTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_owner_messages_go_through_translation() {
+		// Tag only our text domain, so a message that skips __() comes back untagged.
+		add_filter(
+			'gettext',
+			static function ( $translated, $text, $domain ) {
+				return 'performant-scheduled-prices-for-woocommerce' === $domain ? '[' . $translated . ']' : $translated;
+			},
+			10,
+			3
+		);
+		$simple   = Products::simple();
+		$variable = Products::variable();
+		$grouped  = Products::grouped( array( $simple ) );
+		$pending  = Products::simple();
+		ChangeTable::insert(
+			array(
+				'product_id' => $pending,
+				'new_price'  => '9.00',
+				'run_at_gmt' => '2030-01-01 10:00:00',
+			)
+		);
+		add_filter(
+			'perfsp_can_schedule',
+			static function () {
+				return false;
+			}
+		);
+		$messages = array(
+			Validator::parse_price( '' )->get_error_message(),
+			Validator::parse_price( '-1' )->get_error_message(),
+			Validator::parse_price( 'abc' )->get_error_message(),
+			Validator::parse_price( str_repeat( '1', 33 ) )->get_error_message(),
+			Validator::check_product( 999999 )->get_error_message(),
+			Validator::check_product( $variable['parent'] )->get_error_message(),
+			Validator::check_product( $grouped )->get_error_message(),
+			Validator::check_product( $simple )->get_error_message(),
+			Validator::check_waiting( $pending )->get_error_message(),
+			Validator::check_item( $simple, '10' )['errors'][0],
+		);
+		foreach ( $messages as $message ) {
+			$this->assertStringStartsWith( '[', $message );
+			$this->assertStringEndsWith( ']', $message );
+		}
+		remove_all_filters( 'gettext' );
+	}
+
 	private function separators( string $decimal, string $thousands ): void {
 		add_filter(
 			'wc_get_price_decimal_separator',

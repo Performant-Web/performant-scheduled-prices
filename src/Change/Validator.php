@@ -30,7 +30,7 @@ final class Validator {
 	public static function parse_price( string $input ) {
 		$clean = str_replace( array( ' ', "\xC2\xA0" ), '', trim( $input ) );
 		if ( '' === $clean ) {
-			return new WP_Error( 'perfsp_price_empty', 'Enter a new price.' );
+			return new WP_Error( 'perfsp_price_empty', __( 'Enter a new price.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		$d = preg_quote( wc_get_price_decimal_separator(), '/' );
 		$t = wc_get_price_thousand_separator();
@@ -43,16 +43,20 @@ final class Validator {
 		if ( ! preg_match( '/^(-?)(' . $int . ')(?:' . $d . '(\d+))?$/', $clean, $match ) ) {
 			return new WP_Error(
 				'perfsp_price_nan',
-				'Enter the price as a number, like 12' . wc_get_price_decimal_separator() . '50.'
+				sprintf(
+					/* translators: %s: an example price in the store's decimal format, such as 12,50. */
+					__( 'Enter the price as a number, like %s.', 'performant-scheduled-prices-for-woocommerce' ),
+					'12' . wc_get_price_decimal_separator() . '50'
+				)
 			);
 		}
 		if ( '-' === $match[1] ) {
-			return new WP_Error( 'perfsp_price_negative', 'The price can\'t be negative.' );
+			return new WP_Error( 'perfsp_price_negative', __( 'The price can\'t be negative.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		$digits = preg_replace( '/\D/', '', $match[2] );
 		$price  = wc_format_decimal( $digits . ( isset( $match[3] ) ? '.' . $match[3] : '' ) );
 		if ( strlen( $price ) > self::MAX_PRICE_LENGTH ) {
-			return new WP_Error( 'perfsp_price_long', 'That price is too long.' );
+			return new WP_Error( 'perfsp_price_long', __( 'That price is too long.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		return $price;
 	}
@@ -90,7 +94,7 @@ final class Validator {
 	public static function check_waiting( int $product_id, ?array $waiting = null ) {
 		$row = null === $waiting ? ChangeTable::waiting_for( $product_id ) : ( $waiting[ $product_id ] ?? null );
 		if ( $row && in_array( $row['status'], ChangeTable::WAITING, true ) ) {
-			return new WP_Error( 'perfsp_already_waiting', 'Already has a change waiting. Cancel it first.' );
+			return new WP_Error( 'perfsp_already_waiting', self::waiting_message() );
 		}
 		return true;
 	}
@@ -124,7 +128,7 @@ final class Validator {
 		if ( $product && '' !== $new_price ) {
 			$current = $product->get_regular_price( 'edit' );
 			if ( '' !== $current && (float) wc_format_decimal( $current ) === (float) $new_price ) {
-				$errors[] = 'The new price is the same as the current one.';
+				$errors[] = __( 'The new price is the same as the current one.', 'performant-scheduled-prices-for-woocommerce' );
 			}
 		}
 		return array(
@@ -148,13 +152,13 @@ final class Validator {
 			return self::missing();
 		}
 		if ( $product->is_type( 'variable' ) ) {
-			return new WP_Error( 'perfsp_product_variable', 'Choose one of this product\'s variations instead.' );
+			return new WP_Error( 'perfsp_product_variable', __( 'Choose one of this product\'s variations instead.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		if ( ! in_array( $product->get_type(), self::TYPES, true ) ) {
-			return new WP_Error( 'perfsp_product_type', 'This product type can\'t be scheduled.' );
+			return new WP_Error( 'perfsp_product_type', __( 'This product type can\'t be scheduled.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		if ( ! apply_filters( 'perfsp_can_schedule', true, $product ) ) {
-			return new WP_Error( 'perfsp_product_blocked', 'This product can\'t be scheduled on this site.' );
+			return new WP_Error( 'perfsp_product_blocked', __( 'This product can\'t be scheduled on this site.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		return $product;
 	}
@@ -173,6 +177,14 @@ final class Validator {
 	 * The error for a product that is gone or in the trash.
 	 */
 	private static function missing(): WP_Error {
-		return new WP_Error( 'perfsp_product_missing', 'Product no longer exists' );
+		return new WP_Error( 'perfsp_product_missing', __( 'Product no longer exists', 'performant-scheduled-prices-for-woocommerce' ) );
+	}
+
+	/**
+	 * The message for a product that already has a change waiting. Built at call time, not in a
+	 * constant, because __() can only run once the translations are loaded.
+	 */
+	public static function waiting_message(): string {
+		return __( 'Already has a change waiting. Cancel it first.', 'performant-scheduled-prices-for-woocommerce' );
 	}
 }
