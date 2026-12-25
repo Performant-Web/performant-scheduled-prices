@@ -1,0 +1,12 @@
+{
+	"_note": "The repo's About box, kept in code (factory#317): the description is the plugin's one-liner, identical in README.md, readme.txt and the website's plugin page (website#111). Applied to the repo settings by hand until the repo-meta workflow exists.",
+	"description": "Load new WooCommerce regular prices ahead of time and have them go live on a date and time, with a preview and an undo.",
+	"homepage": "https://performantweb.com/plugins/scheduled-prices",
+	"topics": [
+		"wordpress",
+		"wordpress-plugin",
+		"woocommerce",
+		"prices",
+		"scheduling"
+	]
+}
