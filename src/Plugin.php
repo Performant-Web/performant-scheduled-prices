@@ -7,6 +7,8 @@
 
 namespace Performant\ScheduledPrices;
 
+use Performant\ScheduledPrices\Admin\ListScreen;
+use Performant\ScheduledPrices\Admin\LogSettings;
 use Performant\ScheduledPrices\Change\Applier;
 use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Rest\Routes;
@@ -43,6 +45,10 @@ final class Plugin {
 			add_action( 'wp_initialize_site', array( Installer::class, 'initialize_site' ), 200 );
 			add_filter( 'wpmu_drop_tables', array( Installer::class, 'drop_site_table' ), 10, 2 );
 		}
+
+		add_action( 'admin_menu', array( ListScreen::class, 'register_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( ListScreen::class, 'enqueue' ) );
+		add_action( 'admin_post_' . LogSettings::ACTION, array( LogSettings::class, 'handle' ) );
 
 		add_action( 'perfsp_apply_change', array( Applier::class, 'on_action' ), 10, 1 );
 

@@ -185,7 +185,7 @@ How these were chosen: the phrases the research file expects people to search. S
 | 10 | `Store\Retention` | Nightly clean-up of settled rows by age and cap | ChangeTable, C5 |
 | 11 | `Cache\Refresher` | After a write, clears WooCommerce's product transients and fires `perfsp_price_applied` | WooCommerce |
 | 12 | `Admin\ScheduleScreen` | Product search, price entry, date and time, preview, confirm | Planner, Scheduler |
-| 13 | `Admin\ListScreen` | Pending and log tabs, cancel, undo, notices for skipped rows | ChangeTable |
+| 13 | `Admin\ListScreen` (and `Admin\LogSettings`, the retention and keep-data form) | Pending and log tabs, cancel, undo, notices for skipped rows | ChangeTable |
 | 14 | `Rest\Routes` | Search, preview, confirm, cancel, undo, list (`Routes` registers and checks permission; `ScheduleController` does search, preview, confirm) | all services |
 | 15 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | ChangeTable |
 

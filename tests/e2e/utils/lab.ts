@@ -53,3 +53,48 @@ as_schedule_single_action( $past, "perfsp_apply_change", array( $id ), "perfsp" 
 export function runDueChanges(): void {
 	testsCli( 'wp action-scheduler run --group=perfsp --force' );
 }
+
+/** Remove every change row and its actions, so a spec starts from an empty list. */
+export function clearChanges(): void {
+	testsCli(
+		`wp eval '
+global $wpdb;
+$wpdb->query( "DELETE FROM " . $wpdb->prefix . "perfsp_changes" );
+as_unschedule_all_actions( "perfsp_apply_change", array(), "perfsp" );
+'`
+	);
+}
+
+/** Schedule a change the way the plugin stores it (row and action); `dueIn` is seconds from now. Returns the row id. */
+export function scheduleChange( productId: number, oldPrice: string, newPrice: string, dueIn: number ): number {
+	const out = testsCli(
+		`wp eval '
+$product = wc_get_product( ${ Math.trunc( productId ) } );
+$due = time() + ( ${ Math.trunc( dueIn ) } );
+$id = \\Performant\\ScheduledPrices\\Store\\ChangeTable::insert( array(
+	"product_id" => $product->get_id(),
+	"product_name" => $product->get_name(),
+	"old_price" => "${ oldPrice }",
+	"new_price" => "${ newPrice }",
+	"run_at_gmt" => gmdate( "Y-m-d H:i:s", $due ),
+	"store_tz" => "UTC",
+	"created_by" => 1,
+) );
+as_schedule_single_action( $due, "perfsp_apply_change", array( $id ), "perfsp" );
+echo $id;
+'`
+	);
+	return parseInt( out.trim().split( '\n' ).pop() ?? '0', 10 );
+}
+
+/** Set a product's regular price by hand, as an owner editing it would. */
+export function editPrice( productId: number, price: string ): void {
+	testsCli(
+		`wp eval '$p = wc_get_product( ${ Math.trunc( productId ) } ); $p->set_regular_price( "${ price }" ); $p->save();'`
+	);
+}
+
+/** Run one change's action by hand (the lab's Action Scheduler has no WP-CLI runner here). */
+export function applyChange( changeId: number ): void {
+	testsCli( `wp eval '\\Performant\\ScheduledPrices\\Change\\Applier::on_action( ${ Math.trunc( changeId ) } );'` );
+}
