@@ -24,6 +24,15 @@ final class Applier {
 	public const NOT_CLAIMED = 'not_claimed';
 
 	/**
+	 * The perfsp_apply_change callback: runs the change and returns nothing.
+	 *
+	 * @param int $change_id The row id.
+	 */
+	public static function on_action( int $change_id ): void {
+		self::run( $change_id );
+	}
+
+	/**
 	 * Apply a change.
 	 *
 	 * @param int                    $change_id The row id.

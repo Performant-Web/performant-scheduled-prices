@@ -77,6 +77,7 @@ class ApplierTest extends WP_UnitTestCase {
 		$cancel = $this->add( $other, '10.00', '12.00' );
 		ChangeTable::transition( $cancel, 'pending', 'cancelled' );
 		$this->assertSame( 'not_claimed', Applier::run( $cancel ) );
+		$this->assertSame( 1, $fired, 'A cancelled row fires nothing.' );
 		$this->assertSame( '10.00', wc_get_product( $other )->get_regular_price() );
 	}
 
@@ -108,6 +109,7 @@ class ApplierTest extends WP_UnitTestCase {
 			$this->assertSame( 'skipped', Applier::run( $row ) );
 			$this->assertSame( 'Product no longer exists', ChangeTable::get( $row )['reason'] );
 		}
+		$this->assertTrue( Validator::check_waiting( $gone ) );
 	}
 
 	public function test_changed_type_is_skipped() {
@@ -117,6 +119,7 @@ class ApplierTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'skipped', Applier::run( $row ) );
 		$this->assertStringContainsString( "can't be scheduled", ChangeTable::get( $row )['reason'] );
+		$this->assertTrue( Validator::check_waiting( $id ) );
 	}
 
 	public function test_sale_price_above_new_price_is_skipped() {
@@ -127,6 +130,7 @@ class ApplierTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'skipped', Applier::run( $row ) );
 		$this->assertSame( 'The sale price would be higher than this price', ChangeTable::get( $row )['reason'] );
+		$this->assertTrue( Validator::check_waiting( $id ) );
 	}
 
 	public function test_only_the_regular_price_changes() {
@@ -171,6 +175,124 @@ class ApplierTest extends WP_UnitTestCase {
 		remove_all_filters( 'pre_http_request' );
 
 		$this->assertSame( 0, $http );
+	}
+
+	public function test_late_run_through_the_queue_runner_applies_once() {
+		$id     = Products::simple( '10.00' );
+		$row    = $this->add( $id, '10.00', '12.00' );
+		$due    = time() - HOUR_IN_SECONDS;
+		$run_at = gmdate( 'Y-m-d H:i:s', $due );
+		$this->set_run_at( $row, $run_at );
+		as_schedule_single_action( $due, 'perfsp_apply_change', array( $row ), 'perfsp' );
+		$fired = 0;
+		add_action(
+			'perfsp_price_applied',
+			static function () use ( &$fired ) {
+				++$fired;
+			}
+		);
+
+		\ActionScheduler_QueueRunner::instance()->run();
+
+		$changed = ChangeTable::get( $row );
+		$this->assertSame( 'applied', $changed['status'] );
+		$this->assertSame( '12.00', wc_get_product( $id )->get_regular_price() );
+		$late = strtotime( $changed['applied_at_gmt'] . ' UTC' ) - strtotime( $run_at . ' UTC' );
+		$this->assertEqualsWithDelta( HOUR_IN_SECONDS, $late, 120 );
+		$this->assertSame( 1, $fired );
+
+		\ActionScheduler_QueueRunner::instance()->run();
+		$this->assertSame( 1, $fired );
+		$this->assertSame( $changed, ChangeTable::get( $row ) );
+	}
+
+	public function test_prices_are_written_through_the_product_object() {
+		$id    = Products::simple( '10.00' );
+		$row   = $this->add( $id, '10.00', '12.00' );
+		$src   = dirname( __DIR__, 3 ) . '/src/';
+		$bad   = array();
+		$check = static function ( $check_value ) use ( $src, &$bad ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Test only.
+			foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+				if ( in_array( $frame['function'], array( 'update_post_meta', 'add_post_meta', 'update_metadata', 'add_metadata' ), true ) && isset( $frame['file'] ) && 0 === strpos( $frame['file'], $src ) ) {
+					$bad[] = $frame['file'] . ':' . ( $frame['line'] ?? 0 );
+				}
+			}
+			return $check_value;
+		};
+		add_filter( 'update_post_metadata', $check );
+		add_filter( 'add_post_metadata', $check );
+
+		$queries = $this->our_queries( $row );
+
+		$this->assertSame( array(), array_unique( $bad ), 'No meta write is made from our src/.' );
+		global $wpdb;
+		foreach ( $queries as $sql ) {
+			$this->assertDoesNotMatchRegularExpression( '/' . preg_quote( $wpdb->posts, '/' ) . '|' . preg_quote( $wpdb->postmeta, '/' ) . '/', $sql );
+		}
+		$this->assertSame( '12.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	public function test_one_apply_makes_six_queries_or_fewer_from_our_code() {
+		$id  = Products::simple( '10.00' );
+		$row = $this->add( $id, '10.00', '12.00' );
+
+		$queries = $this->our_queries( $row );
+
+		$this->assertLessThanOrEqual( 6, count( $queries ), implode( "\n", $queries ) );
+	}
+
+	public function test_a_failed_save_skips_with_a_reason_cut_to_200_characters() {
+		$id  = Products::simple( '10.00' );
+		$row = $this->add( $id, '10.00', '12.00' );
+		add_action(
+			'woocommerce_before_product_object_save',
+			static function () {
+				throw new \Exception( str_repeat( 'x', 300 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test exception.
+			}
+		);
+
+		$this->assertSame( 'skipped', Applier::run( $row ) );
+		remove_all_actions( 'woocommerce_before_product_object_save' );
+
+		$reason = ChangeTable::get( $row )['reason'];
+		$this->assertSame( 200, mb_strlen( $reason ) );
+		$this->assertStringStartsWith( 'Could not save: ', $reason );
+		$this->assertSame( '10.00', wc_get_product( $id )->get_regular_price() );
+		$this->assertTrue( Validator::check_waiting( $id ) );
+	}
+
+	/**
+	 * Run one change and return the SQL of the queries our own code made, WooCommerce's save excluded.
+	 *
+	 * @param int $row The change id.
+	 * @return string[]
+	 */
+	private function our_queries( int $row ): array {
+		global $wpdb;
+		$saved = $wpdb->queries;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's own constant.
+		}
+		$wpdb->queries = array();
+
+		Applier::run( $row );
+
+		$ours = array();
+		foreach ( $wpdb->queries as $query ) {
+			$trace = (string) $query[2];
+			if ( preg_match( '/Performant\\\\ScheduledPrices\\\\(?!Tests)/', $trace ) && ! preg_match( '/WC_|WooCommerce|wc_get_product|clean_post_cache|wp_cache|get_post_meta|update_post_meta/', $trace ) ) {
+				$ours[] = (string) $query[0];
+			}
+		}
+		$wpdb->queries = $saved;
+		return $ours;
+	}
+
+	private function set_run_at( int $row, string $run_at ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test setup.
+		$wpdb->update( Installer::table(), array( 'run_at_gmt' => $run_at ), array( 'id' => $row ) );
 	}
 
 	/**
