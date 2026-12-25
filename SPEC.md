@@ -186,7 +186,7 @@ How these were chosen: the phrases the research file expects people to search. S
 | 11 | `Cache\Refresher` | After a write, clears WooCommerce's product transients and fires `perfsp_price_applied` | WooCommerce |
 | 12 | `Admin\ScheduleScreen` | Product search, price entry, date and time, preview, confirm | Planner, Scheduler |
 | 13 | `Admin\ListScreen` | Pending and log tabs, cancel, undo, notices for skipped rows | ChangeTable |
-| 14 | `Rest\Routes` | Search, preview, confirm, cancel, undo, list | all services |
+| 14 | `Rest\Routes` | Search, preview, confirm, cancel, undo, list (`Routes` registers and checks permission; `ScheduleController` does search, preview, confirm) | all services |
 | 15 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | ChangeTable |
 
 **Data.** Table `{prefix}perfsp_changes`:
