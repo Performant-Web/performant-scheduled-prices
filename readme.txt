@@ -13,8 +13,19 @@ Load new WooCommerce regular prices ahead of time and have them go live on a dat
 
 Performant Scheduled Prices for WooCommerce is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= Will my page cache show the new price? =
+
+The plugin saves each price through WooCommerce, so WooCommerce's own product caches are cleared and the hooks other plugins listen to on a product save run. The plugin does not purge page caches, a CDN or your host's cache. Purge those yourself, or from code: the `perfsp_price_applied` action runs after each price is written, with the product id, the old price and the new price.
+
+`add_action( 'perfsp_price_applied', function ( $product_id, $old, $new ) {
+	// Purge your page cache for $product_id here.
+}, 10, 3 );`
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* After a scheduled price is written, WooCommerce's product transients are cleared for the product and its parent, and the perfsp_price_applied action fires.
 * Activation creates the changes table and the nightly clean-up event, on every site of a network; deactivation removes the event and keeps all data.
