@@ -9,6 +9,7 @@ namespace Performant\ScheduledPrices;
 
 use Performant\ScheduledPrices\Change\Applier;
 use Performant\ScheduledPrices\Lifecycle\Installer;
+use Performant\ScheduledPrices\Rest\Routes;
 use Performant\ScheduledPrices\Store\Retention;
 
 /**
@@ -44,6 +45,9 @@ final class Plugin {
 		}
 
 		add_action( 'perfsp_apply_change', array( Applier::class, 'on_action' ), 10, 1 );
+
+		// Fires on REST requests only: no front-end cost (Must never 6).
+		add_action( 'rest_api_init', array( Routes::class, 'register' ) );
 
 		add_action( Installer::CLEANUP_HOOK, array( Retention::class, 'on_cleanup' ) );
 

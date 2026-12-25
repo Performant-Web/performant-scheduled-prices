@@ -1,0 +1,263 @@
+<?php
+/**
+ * Tests for the search, preview and confirm routes.
+ *
+ * @package Performant\ScheduledPrices
+ */
+
+namespace Performant\ScheduledPrices\Tests\Rest;
+
+use Performant\ScheduledPrices\Lifecycle\Installer;
+use Performant\ScheduledPrices\Change\Scheduler;
+use Performant\ScheduledPrices\Store\ChangeTable;
+use Performant\ScheduledPrices\Tests\Lab\Products;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+/**
+ * Covers Rest\Routes and Rest\ScheduleController (SPEC §9, F1, F2, F5.5).
+ */
+class ScheduleRoutesTest extends WP_UnitTestCase {
+
+	/**
+	 * Outside requests seen.
+	 *
+	 * @var int
+	 */
+	private $http_calls = 0;
+
+	/**
+	 * The shop manager.
+	 *
+	 * @var int
+	 */
+	private $manager = 0;
+
+	public function set_up() {
+		parent::set_up();
+		Products::skip_without_woocommerce( $this );
+		if ( ! function_exists( 'as_schedule_single_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not available.' );
+		}
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->drop_table();
+		delete_option( Installer::VERSION_OPTION );
+		Installer::install();
+		update_option( 'timezone_string', 'America/Toronto' );
+		as_unschedule_all_actions( Scheduler::HOOK );
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core's hook.
+		$this->manager = self::factory()->user->create( array( 'role' => 'shop_manager' ) );
+		$this->grant( $this->manager );
+		wp_set_current_user( $this->manager );
+		$this->http_calls = 0;
+		add_filter(
+			'pre_http_request',
+			function () {
+				++$this->http_calls;
+				return new \WP_Error( 'blocked', 'blocked' );
+			}
+		);
+	}
+
+	public function tear_down() {
+		$this->assertSame( 0, $this->http_calls );
+		as_unschedule_all_actions( Scheduler::HOOK );
+		$this->drop_table();
+		delete_option( Installer::VERSION_OPTION );
+		delete_option( 'timezone_string' );
+		parent::tear_down();
+	}
+
+	public function test_search_returns_variations_not_the_parent_and_never_grouped() {
+		$var    = Products::variable();
+		$simple = Products::simple();
+		Products::grouped( array( $simple ) );
+		$res = $this->get( array( 'search' => 'LAB-' ) );
+		$this->assertSame( 200, $res->get_status() );
+		$ids = wp_list_pluck( $res->get_data(), 'id' );
+		$this->assertContains( $var['variations']['S'], $ids );
+		$this->assertNotContains( $var['parent'], $ids );
+		foreach ( $res->get_data() as $row ) {
+			$this->assertNotSame( 'grouped', wc_get_product( $row['id'] )->get_type() );
+		}
+		$this->assertLessThanOrEqual( 20, count( $ids ) );
+	}
+
+	public function test_search_flags_a_waiting_product() {
+		$id = Products::simple();
+		Scheduler::confirm( $this->confirm_input( array( $id => '12.00' ) ), 1 );
+		$res = $this->get( array( 'search' => wc_get_product( $id )->get_sku() ) );
+		$this->assertTrue( $res->get_data()[0]['waiting'] );
+	}
+
+	public function test_short_search_is_400() {
+		$res = $this->get( array( 'search' => 'a' ) );
+		$this->assertSame( 400, $res->get_status() );
+		$this->assertSame( 'perfsp_search_short', $res->get_data()['code'] );
+	}
+
+	public function test_preview_stores_nothing() {
+		$a   = Products::simple( '10.00' );
+		$b   = Products::simple( '11.00' );
+		$res = $this->post( '/preview', $this->body( $this->prices( $a, '12.00', $b, '13.00' ) ) );
+		$this->assertSame( 200, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertCount( 2, $data['rows'] );
+		$this->assertNotSame( '', $data['summary'] );
+		$this->assertNotSame( '', $data['token'] );
+		$this->assertSame( 0, $this->stored() );
+	}
+
+	public function test_preview_error_is_400() {
+		$a   = Products::simple();
+		$res = $this->post( '/preview', array_merge( $this->body( array( $a => '12.00' ) ), array( 'date' => '2000-01-01' ) ) );
+		$this->assertSame( 400, $res->get_status() );
+	}
+
+	public function test_confirm_stores_rows() {
+		$a   = Products::simple( '10.00' );
+		$b   = Products::simple( '11.00' );
+		$res = $this->post( '/batches', $this->confirm_input( $this->prices( $a, '12.00', $b, '13.00' ) ) );
+		$this->assertSame( 201, $res->get_status() );
+		$this->assertSame( 2, $res->get_data()['saved'] );
+		$this->assertSame( 2, $this->stored() );
+	}
+
+	public function test_forged_token_is_400_and_stores_nothing() {
+		$a              = Products::simple();
+		$input          = $this->confirm_input( array( $a => '12.00' ) );
+		$input['token'] = str_repeat( 'a', 64 );
+		$res            = $this->post( '/batches', $input );
+		$this->assertSame( 400, $res->get_status() );
+		$this->assertSame( 'perfsp_not_previewed', $res->get_data()['code'] );
+		$this->assertSame( 0, $this->stored() );
+	}
+
+	public function test_stale_preview_is_409() {
+		$a     = Products::simple( '10.00' );
+		$input = $this->confirm_input( array( $a => '12.00' ) );
+		$p     = wc_get_product( $a );
+		$p->set_regular_price( '11.00' );
+		$p->save();
+		$res = $this->post( '/batches', $input );
+		$this->assertSame( 409, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertSame( 'perfsp_stale_preview', $data['code'] );
+		$this->assertTrue( $data['data']['preview']['rows'][0]['changed'] );
+		$this->assertSame( 0, $this->stored() );
+	}
+
+	public function test_without_capability_or_nonce_every_route_is_403() {
+		$a      = Products::simple();
+		$input  = $this->confirm_input( array( $a => '12.00' ) );
+		$people = array(
+			'customer'        => self::factory()->user->create( array( 'role' => 'customer' ) ),
+			'logged out'      => 0,
+			'admin, no nonce' => self::factory()->user->create( array( 'role' => 'administrator' ) ),
+		);
+		$this->grant( $people['admin, no nonce'] );
+		foreach ( $people as $name => $user ) {
+			wp_set_current_user( $user );
+			if ( 'admin, no nonce' === $name ) {
+				// What core does to a cookie request without a valid nonce: the user becomes anonymous.
+				unset( $_SERVER['HTTP_X_WP_NONCE'] );
+				$GLOBALS['wp_rest_auth_cookie'] = true; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core's global. As if the request came with a valid login cookie.
+				rest_cookie_check_errors( null );
+				unset( $GLOBALS['wp_rest_auth_cookie'] );
+			}
+			$this->assertSame( 403, $this->get( array( 'search' => 'LAB' ) )->get_status(), $name );
+			$this->assertSame( 403, $this->post( '/preview', $input )->get_status(), $name );
+			$this->assertSame( 403, $this->post( '/batches', $input )->get_status(), $name );
+		}
+		$this->assertSame( 0, $this->stored() );
+	}
+
+	/**
+	 * Body for /preview.
+	 *
+	 * @param array<int,string> $prices New price by product id.
+	 * @return array<string,mixed>
+	 */
+	private function body( array $prices ): array {
+		$items = array();
+		foreach ( $prices as $id => $price ) {
+			$items[] = array(
+				'product_id' => $id,
+				'new_price'  => $price,
+			);
+		}
+		return array(
+			'items' => $items,
+			'date'  => '2027-01-03',
+			'time'  => '09:00',
+		);
+	}
+
+	/**
+	 * Body for /batches, from a real preview call.
+	 *
+	 * @param array<int,string> $prices New price by product id.
+	 * @return array<string,mixed>
+	 */
+	private function confirm_input( array $prices ): array {
+		$body  = $this->body( $prices );
+		$p     = $this->post( '/preview', $body )->get_data();
+		$shown = array();
+		foreach ( $p['rows'] as $row ) {
+			$shown[ (string) $row['product_id'] ] = $row['old_price'];
+		}
+		return $body + array(
+			'batch_id' => $p['batch_id'],
+			'token'    => $p['token'],
+			'shown'    => $shown,
+		);
+	}
+
+	private function get( array $params ) {
+		$req = new WP_REST_Request( 'GET', '/performant-scheduled-prices/v1/products' );
+		$req->set_query_params( $params );
+		return rest_do_request( $req );
+	}
+
+	private function post( string $route, array $body ) {
+		$req = new WP_REST_Request( 'POST', '/performant-scheduled-prices/v1' . $route );
+		$req->set_header( 'content-type', 'application/json' );
+		$req->set_body( wp_json_encode( $body ) );
+		return rest_do_request( $req );
+	}
+
+	/**
+	 * Two products and their new prices.
+	 *
+	 * @param int    $a  First id.
+	 * @param string $pa Its price.
+	 * @param int    $b  Second id.
+	 * @param string $pb Its price.
+	 * @return array<int,string>
+	 */
+	private function prices( int $a, string $pa, int $b, string $pb ): array {
+		return array(
+			$a => $pa,
+			$b => $pb,
+		);
+	}
+
+	/**
+	 * Give a user WooCommerce's capability (the test database may not have it on the role).
+	 *
+	 * @param int $user_id The user.
+	 */
+	private function grant( int $user_id ): void {
+		get_userdata( $user_id )->add_cap( 'manage_woocommerce' ); // phpcs:ignore WordPress.WP.Capabilities.Unknown
+	}
+
+	private function stored(): int {
+		return array_sum( ChangeTable::count_by_status() );
+	}
+
+	private function drop_table(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Installer::table() ); // phpcs:ignore WordPress.DB
+	}
+}
