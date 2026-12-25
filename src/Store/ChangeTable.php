@@ -240,6 +240,43 @@ final class ChangeTable {
 	}
 
 	/**
+	 * Rows a user scheduled, by id, paged (for the privacy exporter).
+	 *
+	 * @param int $user_id  User id.
+	 * @param int $page     Page, from 1.
+	 * @param int $per_page Rows per page.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function by_creator( int $user_id, int $page, int $per_page ): array {
+		$per_page = max( 1, $per_page );
+		$offset   = ( max( 1, $page ) - 1 ) * $per_page;
+		return self::select( 'WHERE created_by = %d ORDER BY id ASC LIMIT %d OFFSET %d', array( $user_id, $per_page, $offset ) );
+	}
+
+	/**
+	 * Set created_by to 0 on up to $limit of a user's rows (for the privacy eraser). Nothing else changes.
+	 *
+	 * @param int $user_id User id, above 0.
+	 * @param int $limit   Most rows to change.
+	 * @return int Rows changed.
+	 */
+	public static function anonymise_creator( int $user_id, int $limit ): int {
+		global $wpdb;
+		if ( $user_id < 1 || $limit < 1 ) {
+			return 0;
+		}
+		$table = esc_sql( Installer::table() );
+		$sql   = "UPDATE {$table} SET created_by = 0 WHERE created_by = %d ORDER BY id ASC LIMIT %d";
+		$done  = self::quietly(
+			static function () use ( $wpdb, $sql, $user_id, $limit ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Table name from Installer; values are prepared.
+				return $wpdb->query( $wpdb->prepare( $sql, $user_id, $limit ) );
+			}
+		);
+		return false === $done ? 0 : (int) $done;
+	}
+
+	/**
 	 * Delete settled rows due before a time, oldest first.
 	 *
 	 * @param string $gmt   Cut-off, 'Y-m-d H:i:s' in GMT.
