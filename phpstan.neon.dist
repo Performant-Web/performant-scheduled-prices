@@ -8,5 +8,8 @@ parameters:
 		- performant-scheduled-prices-for-woocommerce.php
 		- uninstall.php
 		- src
+	ignoreErrors:
+		# WooCommerce is not installed where PHPStan runs and no stubs are a dependency yet.
+		- '#(Function wc_\w+ not found|(has )?(invalid (return )?type|unknown class|Class) WC_Product)#'
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
