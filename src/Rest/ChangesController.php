@@ -145,7 +145,7 @@ final class ChangesController {
 	 * @param array<int, array<string, mixed>> $rows Rows from ChangeTable.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function shape_many( array $rows ): array {
+	public static function shape_many( array $rows ): array {
 		if ( ! $rows ) {
 			return array();
 		}

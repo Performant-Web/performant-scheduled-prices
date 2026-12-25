@@ -30,3 +30,4 @@ The plugin saves each price through WooCommerce, so WooCommerce's own product ca
 * After a scheduled price is written, WooCommerce's product transients are cleared for the product and its parent, and the perfsp_price_applied action fires.
 * Activation creates the changes table and the nightly clean-up event, on every site of a network; deactivation removes the event and keeps all data.
 * Deleting the plugin removes the changes table, its options, the nightly event and its scheduled actions on every site, unless that site's "keep" setting is on. Product prices are never changed.
+* WooCommerce → Scheduled Prices: Pending and Log tabs with Cancel and Undo, a notice for changes skipped in the last 7 days, and the log retention and keep-data settings.

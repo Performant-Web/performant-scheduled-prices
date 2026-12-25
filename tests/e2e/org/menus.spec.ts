@@ -8,7 +8,9 @@ const PLUGIN = 'performant-scheduled-prices-for-woocommerce/performant-scheduled
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [
+	{ key: 'admin.php?page=wc-admin → admin.php?page=performant-scheduled-prices', label: 'Scheduled Prices' },
+];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
