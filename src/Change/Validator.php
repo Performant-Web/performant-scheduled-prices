@@ -1,0 +1,178 @@
+<?php
+/**
+ * Change validator: the price parser, schedulable products, one waiting change per product.
+ *
+ * @package Performant\ScheduledPrices
+ */
+
+namespace Performant\ScheduledPrices\Change;
+
+use Performant\ScheduledPrices\Store\ChangeTable;
+use WC_Product;
+use WP_Error;
+
+/**
+ * Input checks at the edge (SPEC §9 component 2; F1). No hooks registered.
+ */
+final class Validator {
+
+	public const TYPES = array( 'simple', 'external', 'variation' );
+
+	/** The price column is VARCHAR(32) (SPEC §9). */
+	private const MAX_PRICE_LENGTH = 32;
+
+	/**
+	 * Turn the owner's entry into a plain decimal string, never rounded.
+	 *
+	 * @param string $input What the owner typed, in the store's number format.
+	 * @return string|WP_Error
+	 */
+	public static function parse_price( string $input ) {
+		$clean = str_replace( array( ' ', "\xC2\xA0" ), '', trim( $input ) );
+		if ( '' === $clean ) {
+			return new WP_Error( 'perfsp_price_empty', 'Enter a new price.' );
+		}
+		$d = preg_quote( wc_get_price_decimal_separator(), '/' );
+		$t = wc_get_price_thousand_separator();
+		// Thousands separators count only in groups of three, so 12.50 is not 1250 in a comma store.
+		$int = '\d+';
+		if ( '' !== $t && wc_get_price_decimal_separator() !== $t ) {
+			$t   = preg_quote( $t, '/' );
+			$int = '(?:\d{1,3}(?:' . $t . '\d{3})+|\d+)';
+		}
+		if ( ! preg_match( '/^(-?)(' . $int . ')(?:' . $d . '(\d+))?$/', $clean, $match ) ) {
+			return new WP_Error(
+				'perfsp_price_nan',
+				'Enter the price as a number, like 12' . wc_get_price_decimal_separator() . '50.'
+			);
+		}
+		if ( '-' === $match[1] ) {
+			return new WP_Error( 'perfsp_price_negative', 'The price can\'t be negative.' );
+		}
+		$digits = preg_replace( '/\D/', '', $match[2] );
+		$price  = wc_format_decimal( $digits . ( isset( $match[3] ) ? '.' . $match[3] : '' ) );
+		if ( strlen( $price ) > self::MAX_PRICE_LENGTH ) {
+			return new WP_Error( 'perfsp_price_long', 'That price is too long.' );
+		}
+		return $price;
+	}
+
+	/**
+	 * Whether a product can be offered for scheduling.
+	 *
+	 * @param WC_Product $product The product.
+	 */
+	public static function is_offered( WC_Product $product ): bool {
+		return ! is_wp_error( self::check_loaded( $product ) );
+	}
+
+	/**
+	 * Load a product and check that it can be scheduled.
+	 *
+	 * @param int $product_id Product or variation id.
+	 * @return WC_Product|WP_Error
+	 */
+	public static function check_product( int $product_id ) {
+		$product = $product_id > 0 ? wc_get_product( $product_id ) : false;
+		if ( ! $product instanceof WC_Product ) {
+			return self::missing();
+		}
+		return self::check_loaded( $product );
+	}
+
+	/**
+	 * A pending or applying change blocks a new one.
+	 *
+	 * @param int                                   $product_id Product or variation id.
+	 * @param array<int, array<string, mixed>>|null $waiting    Rows from waiting_for_many(), if already loaded.
+	 * @return true|WP_Error
+	 */
+	public static function check_waiting( int $product_id, ?array $waiting = null ) {
+		$row = null === $waiting ? ChangeTable::waiting_for( $product_id ) : ( $waiting[ $product_id ] ?? null );
+		if ( $row && in_array( $row['status'], ChangeTable::WAITING, true ) ) {
+			return new WP_Error( 'perfsp_already_waiting', 'Already has a change waiting. Cancel it first.' );
+		}
+		return true;
+	}
+
+	/**
+	 * Check a whole row and collect every error.
+	 *
+	 * @param int                                   $product_id Product or variation id.
+	 * @param string                                $raw_price  The owner's entry.
+	 * @param array<int, array<string, mixed>>|null $waiting    Rows from waiting_for_many(), if already loaded.
+	 * @return array{product: ?WC_Product, new_price: string, errors: string[]}
+	 */
+	public static function check_item( int $product_id, string $raw_price, ?array $waiting = null ): array {
+		$errors  = array();
+		$product = self::check_product( $product_id );
+		if ( is_wp_error( $product ) ) {
+			$errors[] = $product->get_error_message();
+			$product  = null;
+		}
+		$price     = self::parse_price( $raw_price );
+		$new_price = '';
+		if ( is_wp_error( $price ) ) {
+			$errors[] = $price->get_error_message();
+		} else {
+			$new_price = $price;
+		}
+		$wait = self::check_waiting( $product_id, $waiting );
+		if ( is_wp_error( $wait ) ) {
+			$errors[] = $wait->get_error_message();
+		}
+		if ( $product && '' !== $new_price ) {
+			$current = $product->get_regular_price( 'edit' );
+			if ( '' !== $current && (float) wc_format_decimal( $current ) === (float) $new_price ) {
+				$errors[] = 'The new price is the same as the current one.';
+			}
+		}
+		return array(
+			'product'   => $product,
+			'new_price' => $new_price,
+			'errors'    => $errors,
+		);
+	}
+
+	/**
+	 * Type, trash and filter checks on a loaded product.
+	 *
+	 * @param WC_Product $product The product.
+	 * @return WC_Product|WP_Error
+	 */
+	private static function check_loaded( WC_Product $product ) {
+		if ( 'trash' === $product->get_status() ) {
+			return self::missing();
+		}
+		if ( $product->is_type( 'variation' ) && in_array( self::parent_status( $product ), array( '', 'trash' ), true ) ) {
+			return self::missing();
+		}
+		if ( $product->is_type( 'variable' ) ) {
+			return new WP_Error( 'perfsp_product_variable', 'Choose one of this product\'s variations instead.' );
+		}
+		if ( ! in_array( $product->get_type(), self::TYPES, true ) ) {
+			return new WP_Error( 'perfsp_product_type', 'This product type can\'t be scheduled.' );
+		}
+		if ( ! apply_filters( 'perfsp_can_schedule', true, $product ) ) {
+			return new WP_Error( 'perfsp_product_blocked', 'This product can\'t be scheduled on this site.' );
+		}
+		return $product;
+	}
+
+	/**
+	 * A variation's parent post status, or empty when it has no parent.
+	 *
+	 * @param WC_Product $variation The variation.
+	 */
+	private static function parent_status( WC_Product $variation ): string {
+		$status = get_post_status( $variation->get_parent_id() );
+		return false === $status ? '' : $status;
+	}
+
+	/**
+	 * The error for a product that is gone or in the trash.
+	 */
+	private static function missing(): WP_Error {
+		return new WP_Error( 'perfsp_product_missing', 'Product no longer exists' );
+	}
+}
