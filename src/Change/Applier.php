@@ -105,7 +105,7 @@ final class Applier {
 	 *
 	 * @param WC_Product $product The product.
 	 */
-	private static function is_trashed( WC_Product $product ): bool {
+	public static function is_trashed( WC_Product $product ): bool {
 		if ( 'trash' === $product->get_status( 'edit' ) ) {
 			return true;
 		}
