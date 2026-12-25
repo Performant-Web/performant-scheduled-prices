@@ -17,3 +17,4 @@ Performant Scheduled Prices for WooCommerce is in development and not yet releas
 
 = 0.1.0 =
 * In development.
+* Activation creates the changes table and the nightly clean-up event, on every site of a network; deactivation removes the event and keeps all data.
