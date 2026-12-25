@@ -61,6 +61,10 @@ final class ListScreen {
 		if ( '' === self::$hook || self::$hook !== $hook_suffix ) {
 			return;
 		}
+		if ( ScheduleScreen::is_current_view() ) {
+			ScheduleScreen::enqueue();
+			return;
+		}
 		wp_enqueue_script(
 			'perfsp-list-screen',
 			plugins_url( 'assets/js/list-screen.js', PERFSP_FILE ),
@@ -103,8 +107,11 @@ final class ListScreen {
 		echo '<a href="' . esc_url( $base ) . '" class="nav-tab' . ( $log ? '' : ' nav-tab-active' ) . '">' . esc_html__( 'Pending', 'performant-scheduled-prices-for-woocommerce' ) . '</a>';
 		echo '<a href="' . esc_url( $base . '&tab=log' ) . '" class="nav-tab' . ( $log ? ' nav-tab-active' : '' ) . '">' . esc_html__( 'Log', 'performant-scheduled-prices-for-woocommerce' ) . '</a></h2>';
 		self::settings_notice();
+		ScheduleScreen::scheduled_notice();
 
-		if ( $log ) {
+		if ( ScheduleScreen::is_current_view() ) {
+			ScheduleScreen::render();
+		} elseif ( $log ) {
 			self::table( ChangeTable::SETTLED, 'DESC', $paged, true );
 			LogSettings::render();
 		} else {

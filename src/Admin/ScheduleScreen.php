@@ -1,0 +1,120 @@
+<?php
+/**
+ * The Schedule view: find products, enter prices, pick a time, preview, confirm.
+ *
+ * @package Performant\ScheduledPrices
+ */
+
+namespace Performant\ScheduledPrices\Admin;
+
+use Performant\ScheduledPrices\Change\Planner;
+use Performant\ScheduledPrices\Time\StoreTime;
+
+/**
+ * SPEC §9 component 12. Prints the shell; assets/js/schedule-screen.js does the rest through the REST routes.
+ * Nothing is stored before Confirm.
+ */
+final class ScheduleScreen {
+
+	/**
+	 * Whether this request is the Schedule view.
+	 */
+	public static function is_current_view(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view switch.
+		return isset( $_GET['view'] ) && 'schedule' === $_GET['view'];
+	}
+
+	/**
+	 * Load the script (Schedule view only, SPEC §10).
+	 */
+	public static function enqueue(): void {
+		wp_enqueue_script(
+			'perfsp-schedule-screen',
+			plugins_url( 'assets/js/schedule-screen.js', PERFSP_FILE ),
+			array( 'wp-api-fetch', 'wp-i18n', 'wp-a11y' ),
+			PERFSP_VERSION,
+			true
+		);
+		wp_add_inline_script(
+			'perfsp-schedule-screen',
+			'window.perfspSchedule = ' . wp_json_encode(
+				array(
+					'maxItems'   => Planner::MAX_ITEMS,
+					'pendingUrl' => admin_url( 'admin.php?page=' . ListScreen::SLUG ),
+					'text'       => self::strings(),
+				)
+			) . ';',
+			'before'
+		);
+	}
+
+	/**
+	 * Print the view's markup.
+	 */
+	public static function render(): void {
+		$zone = StoreTime::zone_name();
+		echo '<div id="perfsp-schedule" class="perfsp-schedule">';
+		echo '<div id="perfsp-messages" aria-live="polite"></div>';
+		echo '<div id="perfsp-edit">';
+		echo '<h2>' . esc_html__( 'Schedule price changes', 'performant-scheduled-prices-for-woocommerce' ) . '</h2>';
+		echo '<p><label for="perfsp-search">' . esc_html__( 'Find products by name or SKU', 'performant-scheduled-prices-for-woocommerce' ) . '</label><br>';
+		echo '<input type="search" id="perfsp-search" class="regular-text" autocomplete="off"></p>';
+		echo '<div id="perfsp-results"></div>';
+		echo '<table class="wp-list-table widefat fixed striped" id="perfsp-batch" hidden><thead><tr>';
+		foreach ( array( __( 'Product', 'performant-scheduled-prices-for-woocommerce' ), __( 'Current price', 'performant-scheduled-prices-for-woocommerce' ), __( 'New price', 'performant-scheduled-prices-for-woocommerce' ), '' ) as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		}
+		echo '</tr></thead><tbody></tbody></table>';
+		/* translators: %s: the store's time zone name, such as America/Toronto. */
+		$label = sprintf( __( 'Store time (%s)', 'performant-scheduled-prices-for-woocommerce' ), $zone );
+		echo '<p><label for="perfsp-date">' . esc_html__( 'Date', 'performant-scheduled-prices-for-woocommerce' ) . '</label> ';
+		echo '<input type="date" id="perfsp-date"> ';
+		echo '<label for="perfsp-time">' . esc_html__( 'Time', 'performant-scheduled-prices-for-woocommerce' ) . '</label> ';
+		echo '<input type="time" id="perfsp-time"> <span class="description">' . esc_html( $label ) . '</span></p>';
+		echo '<p><button type="button" class="button button-primary" id="perfsp-preview" disabled>' . esc_html__( 'Preview', 'performant-scheduled-prices-for-woocommerce' ) . '</button></p>';
+		echo '</div>';
+		echo '<div id="perfsp-preview-panel" hidden></div>';
+		echo '</div>';
+	}
+
+	/**
+	 * The words the script shows.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function strings(): array {
+		return array(
+			'add'       => __( 'Add', 'performant-scheduled-prices-for-woocommerce' ),
+			'remove'    => __( 'Remove', 'performant-scheduled-prices-for-woocommerce' ),
+			'waiting'   => __( 'Already has a change waiting. Cancel it first.', 'performant-scheduled-prices-for-woocommerce' ),
+			'full'      => __( 'A batch can hold up to 200 products.', 'performant-scheduled-prices-for-woocommerce' ),
+			'onSale'    => __( 'On sale:', 'performant-scheduled-prices-for-woocommerce' ),
+			'noResults' => __( 'No products found.', 'performant-scheduled-prices-for-woocommerce' ),
+			'oldNew'    => __( 'Change', 'performant-scheduled-prices-for-woocommerce' ),
+			'product'   => __( 'Product', 'performant-scheduled-prices-for-woocommerce' ),
+			'notes'     => __( 'Notes', 'performant-scheduled-prices-for-woocommerce' ),
+			'confirm'   => __( 'Confirm', 'performant-scheduled-prices-for-woocommerce' ),
+			'back'      => __( 'Back to edit', 'performant-scheduled-prices-for-woocommerce' ),
+			'retry'     => __( 'Retry', 'performant-scheduled-prices-for-woocommerce' ),
+			'changed'   => __( 'Changed since the preview', 'performant-scheduled-prices-for-woocommerce' ),
+			'failed'    => __( 'That did not work.', 'performant-scheduled-prices-for-woocommerce' ),
+			'notSaved'  => __( 'These were not scheduled:', 'performant-scheduled-prices-for-woocommerce' ),
+			'continue'  => __( 'Go to the Pending tab', 'performant-scheduled-prices-for-woocommerce' ),
+			'needPrice' => __( 'Enter a new price for every product.', 'performant-scheduled-prices-for-woocommerce' ),
+			'needWhen'  => __( 'Choose a date and a time.', 'performant-scheduled-prices-for-woocommerce' ),
+		);
+	}
+
+	/**
+	 * The "N price changes scheduled." notice on the Pending tab.
+	 */
+	public static function scheduled_notice(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Picks a number to show only.
+		$count = isset( $_GET['perfsp_scheduled'] ) ? absint( $_GET['perfsp_scheduled'] ) : 0;
+		if ( $count > 0 ) {
+			/* translators: %s: number of price changes. */
+			$message = sprintf( _n( '%s price change scheduled.', '%s price changes scheduled.', $count, 'performant-scheduled-prices-for-woocommerce' ), number_format_i18n( $count ) );
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $message ) . '</p></div>';
+		}
+	}
+}
