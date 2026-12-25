@@ -17,6 +17,13 @@ use WP_UnitTestCase;
  */
 class ToolsTest extends WP_UnitTestCase {
 
+	/**
+	 * The shop manager's email, new per test: dropping the table commits, so users can outlive a test.
+	 *
+	 * @var string
+	 */
+	private $email = '';
+
 	public function set_up() {
 		parent::set_up();
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
@@ -25,6 +32,7 @@ class ToolsTest extends WP_UnitTestCase {
 		delete_option( Installer::VERSION_OPTION );
 		Installer::install();
 		$this->forget_exists();
+		$this->email = 'manager-' . wp_generate_password( 8, false ) . '@example.com';
 	}
 
 	public function tear_down() {
@@ -33,13 +41,13 @@ class ToolsTest extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
-	private function change( int $user_id, string $name = 'Mug', string $old = '10', string $new = '12' ): int {
+	private function change( int $user_id, string $name = 'Mug', string $old_price = '10', string $new_price = '12' ): int {
 		return ChangeTable::insert(
 			array(
 				'product_id'   => 7,
 				'product_name' => $name,
-				'old_price'    => $old,
-				'new_price'    => $new,
+				'old_price'    => $old_price,
+				'new_price'    => $new_price,
 				'run_at_gmt'   => '2030-06-01 12:00:00',
 				'created_by'   => $user_id,
 			)
@@ -50,15 +58,15 @@ class ToolsTest extends WP_UnitTestCase {
 		$id = self::factory()->user->create(
 			array(
 				'role'       => 'shop_manager',
-				'user_email' => 'manager@example.com',
+				'user_email' => $this->email,
 			)
 		);
 		return get_user_by( 'id', $id );
 	}
 
 	public function test_hooks_register_exporter_and_eraser() {
-		$this->assertArrayHasKey( Tools::ID, apply_filters( 'wp_privacy_personal_data_exporters', array() ) );
-		$this->assertArrayHasKey( Tools::ID, apply_filters( 'wp_privacy_personal_data_erasers', array() ) );
+		$this->assertArrayHasKey( Tools::ID, apply_filters( 'wp_privacy_personal_data_exporters', array() ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->assertArrayHasKey( Tools::ID, apply_filters( 'wp_privacy_personal_data_erasers', array() ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
 	}
 
 	public function test_export_lists_the_users_changes_with_their_fields() {
@@ -68,7 +76,7 @@ class ToolsTest extends WP_UnitTestCase {
 		$this->change( $user->ID, 'Bowl', '', '8' );
 		$this->change( $user->ID + 1000, 'Other' );
 
-		$result = Tools::export( 'manager@example.com', 1 );
+		$result = Tools::export( $this->email, 1 );
 
 		$this->assertTrue( $result['done'] );
 		$this->assertCount( 3, $result['data'] );
@@ -93,10 +101,10 @@ class ToolsTest extends WP_UnitTestCase {
 		for ( $i = 0; $i < 101; $i++ ) {
 			$this->change( $user->ID );
 		}
-		$first = Tools::export( 'manager@example.com', 1 );
+		$first = Tools::export( $this->email, 1 );
 		$this->assertCount( 100, $first['data'] );
 		$this->assertFalse( $first['done'] );
-		$second = Tools::export( 'manager@example.com', 2 );
+		$second = Tools::export( $this->email, 2 );
 		$this->assertCount( 1, $second['data'] );
 		$this->assertTrue( $second['done'] );
 	}
@@ -117,15 +125,15 @@ class ToolsTest extends WP_UnitTestCase {
 	}
 
 	public function test_erase_anonymises_only_that_users_rows_and_keeps_prices() {
-		$user  = $this->manager();
-		$mine  = array( $this->change( $user->ID ), $this->change( $user->ID ), $this->change( $user->ID ) );
-		$other = $this->change( $user->ID + 1000, 'Other', '3', '4' );
+		$user   = $this->manager();
+		$mine   = array( $this->change( $user->ID ), $this->change( $user->ID ), $this->change( $user->ID ) );
+		$other  = $this->change( $user->ID + 1000, 'Other', '3', '4' );
 		$before = array();
 		foreach ( array_merge( $mine, array( $other ) ) as $id ) {
 			$before[ $id ] = ChangeTable::get( $id );
 		}
 
-		$result = Tools::erase( 'manager@example.com', 1 );
+		$result = Tools::erase( $this->email, 1 );
 
 		$this->assertTrue( $result['items_removed'] );
 		$this->assertFalse( $result['items_retained'] );
@@ -141,17 +149,17 @@ class ToolsTest extends WP_UnitTestCase {
 
 	public function test_1200_rows_erase_over_three_calls() {
 		global $wpdb;
-		$user  = $this->manager();
-		$table = Installer::table();
+		$user   = $this->manager();
+		$table  = Installer::table();
 		$values = array();
 		for ( $i = 0; $i < 1200; $i++ ) {
 			$values[] = $wpdb->prepare( "(7, 0, 'Mug', '10', '12', '2030-06-01 12:00:00', '', 'applied', '', '', '', %d, '2030-01-01 00:00:00')", $user->ID ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
 		$wpdb->query( "INSERT INTO {$table} (product_id, parent_id, product_name, old_price, new_price, run_at_gmt, store_tz, status, reason, applied_old_price, batch_id, created_by, created_gmt) VALUES " . implode( ',', $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 
-		$first  = Tools::erase( 'manager@example.com', 1 );
-		$second = Tools::erase( 'manager@example.com', 2 );
-		$third  = Tools::erase( 'manager@example.com', 3 );
+		$first  = Tools::erase( $this->email, 1 );
+		$second = Tools::erase( $this->email, 2 );
+		$third  = Tools::erase( $this->email, 3 );
 
 		$this->assertFalse( $first['done'] );
 		$this->assertFalse( $second['done'] );
