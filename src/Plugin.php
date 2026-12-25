@@ -11,6 +11,7 @@ use Performant\ScheduledPrices\Admin\ListScreen;
 use Performant\ScheduledPrices\Admin\LogSettings;
 use Performant\ScheduledPrices\Change\Applier;
 use Performant\ScheduledPrices\Lifecycle\Installer;
+use Performant\ScheduledPrices\Privacy\Tools;
 use Performant\ScheduledPrices\Rest\Routes;
 use Performant\ScheduledPrices\Store\Retention;
 
@@ -56,6 +57,11 @@ final class Plugin {
 		add_action( 'rest_api_init', array( Routes::class, 'register' ) );
 
 		add_action( Installer::CLEANUP_HOOK, array( Retention::class, 'on_cleanup' ) );
+
+		// The privacy tools run only from Tools → Export/Erase Personal Data and admin_init (Must never 6).
+		add_filter( 'wp_privacy_personal_data_exporters', array( Tools::class, 'register_exporter' ) );
+		add_filter( 'wp_privacy_personal_data_erasers', array( Tools::class, 'register_eraser' ) );
+		add_action( 'admin_init', array( Tools::class, 'add_policy_content' ) );
 
 		/**
 		 * Fires once the plugin has booted.

@@ -104,7 +104,7 @@ How these were chosen: the phrases the research file expects people to search. S
 | Skip with a notice when the price was edited by hand, the product is gone or the type changed | yes |
 | Log with one row per change and an undo | yes |
 | Retention of old log rows | yes |
-| Privacy: none needed (no personal data), §13 | yes |
+| Privacy: an exporter and eraser for the scheduler's user id, and suggested policy text, §13 | yes |
 
 **Not doing (v1), and why:** sale prices and sale schedules (core does them); percentage or rule-based changes; CSV import; category batches; email on apply; EU Omnibus price history (a legal question, not a feature of v0.1); price fields on the product edit screen (one screen is smaller); several pending changes per product; a dashboard widget or any notice outside our screen.
 
@@ -188,6 +188,7 @@ How these were chosen: the phrases the research file expects people to search. S
 | 13 | `Admin\ListScreen` (and `Admin\LogSettings`, the retention and keep-data form) | Pending and log tabs, cancel, undo, notices for skipped rows | ChangeTable |
 | 14 | `Rest\Routes` | Search, preview, confirm, cancel, undo, list (`Routes` registers and checks permission; `ScheduleController` does search, preview, confirm) | all services |
 | 15 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | ChangeTable |
+| 16 | `Privacy\Tools` | Personal-data exporter and eraser for `created_by`, and the suggested privacy-policy text (§13) | ChangeTable |
 
 **Data.** Table `{prefix}perfsp_changes`:
 
@@ -287,7 +288,7 @@ Edge cases: a variation of a deleted parent; a variation whose parent is trashed
 ## 13. Privacy, security and outside connections
 
 - **External requests:** none. Never telemetry. Readme "External services": "This plugin makes no outside requests."
-- **Personal data stored:** none apart from the id of the user who scheduled a change. The Log shows it to administrators and shop managers. It is a user id, not a name or an email; the developer confirms whether WordPress's exporter and eraser need a row for it (§15, 9).
+- **Personal data stored:** none apart from the id of the user who scheduled a change. The Log shows it to administrators and shop managers. It is a user id, not a name or an email. Provisionally (#40, reviewed at the release gate) it is treated as personal data: the exporter lists the changes a user scheduled (100 per page); the eraser sets `created_by` to 0 on their rows, 500 per call, and keeps the rows and prices so the log stays whole (the Log shows "Deleted user"). The plugin suggests privacy-policy text saying so.
 - **Capability and nonce:** every screen and route needs `manage_woocommerce`; every write needs a nonce. Output escaped. Routes accept ids and numbers, never URLs or code.
 
 ## 14. Install, upgrade, deactivate, uninstall
@@ -304,7 +305,7 @@ Install creates the table and the nightly event. Upgrade runs `dbDelta` by `perf
 6. How long a row may stay in `applying` before it is marked "Needs a look" (§9): the developer picks from Action Scheduler's own timeout and tests it.
 7. Whether common cache plugins purge a product's pages when its price is saved through the product object. The developer checks the top few and the readme says only what was seen.
 8. Whether carts keep a stale price after a scheduled change: the developer tests a cart across an apply.
-9. Whether the stored user id of whoever scheduled a change needs a privacy exporter and eraser row: the developer checks against WordPress's guidance; no component waits.
+9. Whether the stored user id of whoever scheduled a change needs a privacy exporter and eraser row: provisionally yes (#40, `Privacy\Tools`); Mike reviews at the release gate.
 
 ## 16. Sources
 
