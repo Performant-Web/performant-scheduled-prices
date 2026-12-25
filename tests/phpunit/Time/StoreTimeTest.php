@@ -52,6 +52,21 @@ class StoreTimeTest extends WP_UnitTestCase {
 		$this->assertSame( '2027-01-03 03:30:00', $this->utc( StoreTime::to_utc( '2027-01-03', '09:00', new DateTimeZone( '+05:30' ) ) ) );
 	}
 
+	public function test_lord_howe_skipped_half_hour_is_refused_with_nearest_time(): void {
+		// Lord Howe moves clocks by 30 minutes: 02:00 becomes 02:30 on 3 Oct 2027.
+		$result = StoreTime::to_utc( '2027-10-03', '02:15', new DateTimeZone( 'Australia/Lord_Howe' ) );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'perfsp_time_skipped', $result->get_error_code() );
+		$this->assertSame( array( 'nearest' => '02:30' ), $result->get_error_data() );
+	}
+
+	public function test_lord_howe_repeated_half_hour_uses_first_occurrence(): void {
+		// Clocks go back from 02:00 to 01:30 on 4 Apr 2027; 01:45 happens twice.
+		// The first occurrence is at +11:00, so 01:45 local is 14:45 UTC on 3 Apr.
+		$utc = StoreTime::to_utc( '2027-04-04', '01:45', new DateTimeZone( 'Australia/Lord_Howe' ) );
+		$this->assertSame( '2027-04-03 14:45:00', $this->utc( $utc ) );
+	}
+
 	public function test_fixed_offset_store_zone_name(): void {
 		update_option( 'timezone_string', '' );
 		update_option( 'gmt_offset', 5.5 );
