@@ -9,6 +9,7 @@ namespace Performant\ScheduledPrices;
 
 use Performant\ScheduledPrices\Change\Applier;
 use Performant\ScheduledPrices\Lifecycle\Installer;
+use Performant\ScheduledPrices\Store\Retention;
 
 /**
  * Wires the components together on plugins_loaded. Components are added as they're built (SPEC §9, ROADMAP).
@@ -43,6 +44,8 @@ final class Plugin {
 		}
 
 		add_action( 'perfsp_apply_change', array( Applier::class, 'on_action' ), 10, 1 );
+
+		add_action( Installer::CLEANUP_HOOK, array( Retention::class, 'on_cleanup' ) );
 
 		/**
 		 * Fires once the plugin has booted.
