@@ -11,5 +11,7 @@ parameters:
 	ignoreErrors:
 		# WooCommerce is not installed where PHPStan runs and no stubs are a dependency yet.
 		- '#(Function wc_\w+ not found|(has )?(invalid (return )?type|unknown class|Class) WC_Product)#'
+		# Action Scheduler ships with WooCommerce, which PHPStan does not load.
+		- '#Function as_\w+ not found#'
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php

@@ -7,6 +7,8 @@
 
 namespace Performant\ScheduledPrices\Lifecycle;
 
+use Performant\ScheduledPrices\Change\Scheduler;
+
 /**
  * Creates and upgrades the table per site (SPEC §9, §11, §14; CORE C12). Uninstall is its own issue.
  */
@@ -113,6 +115,7 @@ final class Installer {
 		if ( false === wp_next_scheduled( self::CLEANUP_HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CLEANUP_HOOK );
 		}
+		Scheduler::reschedule_pending();
 	}
 
 	/**
@@ -120,6 +123,7 @@ final class Installer {
 	 */
 	public static function deactivate_site(): void {
 		wp_clear_scheduled_hook( self::CLEANUP_HOOK );
+		Scheduler::unschedule_all();
 	}
 
 	/**
