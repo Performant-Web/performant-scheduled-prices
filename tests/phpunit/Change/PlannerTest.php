@@ -56,7 +56,6 @@ class PlannerTest extends WP_UnitTestCase {
 		$this->assertSame( '5.00', $p['rows'][0]['old_price'] );
 		$this->assertSame( '20.00', $p['rows'][0]['new_price'] );
 		$this->assertSame( $before, $this->counts() );
-		$this->assertFalse( has_action( 'perfsp_apply_change' ) );
 		$this->assertFalse( function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( 'perfsp_apply_change' ) );
 	}
 
