@@ -11,7 +11,7 @@ use InvalidArgumentException;
 use Performant\ScheduledPrices\Lifecycle\Installer;
 
 /**
- * Insert, read and change the status of rows (SPEC §9 component 9). No deletes (Store\Retention), no hooks.
+ * Insert, read and change the status of rows (SPEC §9 component 9). Deletes only settled rows, for Store\Retention; no hooks.
  */
 final class ChangeTable {
 
@@ -237,6 +237,52 @@ final class ChangeTable {
 			}
 		}
 		return $counts;
+	}
+
+	/**
+	 * Delete settled rows due before a time, oldest first.
+	 *
+	 * @param string $gmt   Cut-off, 'Y-m-d H:i:s' in GMT.
+	 * @param int    $limit Most rows to delete.
+	 * @return int Rows deleted.
+	 */
+	public static function delete_settled_before( string $gmt, int $limit ): int {
+		$tail = 'WHERE status IN (' . self::placeholders( count( self::SETTLED ), '%s' ) . ') AND run_at_gmt < %s ORDER BY run_at_gmt ASC, id ASC LIMIT %d';
+		return self::delete( $tail, array_merge( self::SETTLED, array( $gmt, $limit ) ) );
+	}
+
+	/**
+	 * Delete the oldest settled rows by due time.
+	 *
+	 * @param int $limit Most rows to delete.
+	 * @return int Rows deleted.
+	 */
+	public static function delete_oldest_settled( int $limit ): int {
+		$tail = 'WHERE status IN (' . self::placeholders( count( self::SETTLED ), '%s' ) . ') ORDER BY run_at_gmt ASC, id ASC LIMIT %d';
+		return self::delete( $tail, array_merge( self::SETTLED, array( $limit ) ) );
+	}
+
+	/**
+	 * Run DELETE with a prepared tail.
+	 *
+	 * @param string                 $tail   WHERE … clause with placeholders, built here from allow-lists.
+	 * @param array<int, int|string> $values Values for the placeholders.
+	 * @return int Rows deleted.
+	 */
+	private static function delete( string $tail, array $values ): int {
+		global $wpdb;
+		if ( $values[ count( $values ) - 1 ] < 1 ) {
+			return 0;
+		}
+		$table = esc_sql( Installer::table() );
+		$sql   = "DELETE FROM {$table} {$tail}";
+		$done  = self::quietly(
+			static function () use ( $wpdb, $sql, $values ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; values are prepared.
+				return $wpdb->query( $wpdb->prepare( $sql, $values ) );
+			}
+		);
+		return false === $done ? 0 : (int) $done;
 	}
 
 	/**
