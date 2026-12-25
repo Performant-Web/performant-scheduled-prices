@@ -7,6 +7,7 @@
 
 namespace Performant\ScheduledPrices;
 
+use Performant\ScheduledPrices\Change\Applier;
 use Performant\ScheduledPrices\Lifecycle\Installer;
 
 /**
@@ -40,6 +41,11 @@ final class Plugin {
 			add_action( 'wp_initialize_site', array( Installer::class, 'initialize_site' ), 200 );
 			add_filter( 'wpmu_drop_tables', array( Installer::class, 'drop_site_table' ), 10, 2 );
 		}
+
+		// Action Scheduler ignores the return value, which the tests use.
+		// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar
+		// @phpstan-ignore-next-line
+		add_action( 'perfsp_apply_change', array( Applier::class, 'run' ), 10, 1 );
 
 		/**
 		 * Fires once the plugin has booted.
