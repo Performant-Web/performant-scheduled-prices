@@ -215,10 +215,10 @@ Prices are stored and compared as the strings WooCommerce stores; we never round
 | --- | --- | --- | --- |
 | Changes and log | the table above | none | yes, unless "keep" ticked |
 | `perfsp_retention_days` | option | 365 (a starting point; §15, 5) | yes, unless "keep" |
-| `perfsp_keep_data` | option | off | yes |
-| `perfsp_db_version` | option | current | yes |
-| One action per pending change (group `perfsp`) | Action Scheduler | on confirm | yes (cancelled) |
-| Nightly clean-up | one scheduled event | on activation | yes |
+| `perfsp_keep_data` | option | off | yes, unless "keep" (provisional, #31) |
+| `perfsp_db_version` | option | current | yes, unless "keep" |
+| One action per pending change (group `perfsp`) | Action Scheduler | on confirm | yes, unless "keep": our actions of any status, their log lines and the group |
+| Nightly clean-up | one scheduled event | on activation | yes, unless "keep" |
 
 **How the apply stays safe.** A change is applied only when its row is moved from `pending` to `applying` by one `UPDATE … WHERE status = 'pending'` that reports one affected row. A run that gets zero rows does nothing. Then the Applier re-reads the product, compares the regular price with `old_price`, and writes with `set_regular_price` and `save`. The row ends `applied` or `skipped`. A row left in `applying` for more than a limit (a crash mid-run; §15, 6) is shown in the list as "Needs a look" and is never applied again automatically.
 
