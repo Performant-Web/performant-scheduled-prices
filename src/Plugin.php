@@ -7,6 +7,8 @@
 
 namespace Performant\ScheduledPrices;
 
+use Performant\ScheduledPrices\Lifecycle\Installer;
+
 /**
  * Wires the components together on plugins_loaded. Components are added as they're built (SPEC §9, ROADMAP).
  */
@@ -30,6 +32,14 @@ final class Plugin {
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
+
+		// Hooks only: nothing here reads an option or queries on a front-end page (Must never 6).
+		add_action( 'admin_init', array( Installer::class, 'maybe_upgrade' ) );
+		if ( is_multisite() ) {
+			// After core has set the new site up.
+			add_action( 'wp_initialize_site', array( Installer::class, 'initialize_site' ), 200 );
+			add_filter( 'wpmu_drop_tables', array( Installer::class, 'drop_site_table' ), 10, 2 );
+		}
 
 		/**
 		 * Fires once the plugin has booted.
