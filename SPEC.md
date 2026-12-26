@@ -260,7 +260,7 @@ Prices are stored and compared as the strings WooCommerce stores; we never round
 - Runs alongside: Action Scheduler (ships with WooCommerce), bulk price editors (a hand or bulk edit after scheduling is caught by F4), caching plugins and a CDN (§9 Caches).
 - Multisite: each site has its own table, actions and settings; no network screen.
 - Block editor, classic editor, shortcodes, widgets: not used.
-- WooCommerce: HPOS and block checkout do not matter (we change product prices); declare HPOS compatible. Carts and checkout read the current price when they calculate; orders already placed keep their prices (to verify, §15, 8).
+- WooCommerce: HPOS and block checkout do not matter (we change product prices); declare HPOS compatible. A cart that held 10.00 showed 12.00 after a scheduled apply, once reloaded from its session (WooCommerce 11.4.1; `Change\CartAcrossApplyTest`). Checkout was not tested. An order placed at 10.00 before the apply kept its line total of 10.00 (same test).
 - A nightly job runs the suite against the newest WooCommerce.
 
 ## 12. Tests that prove it
@@ -305,7 +305,7 @@ Install creates the table and the nightly event. Upgrade runs `dbDelta` by `perf
 5. The retention figure (365 days) and the budgets in §10 are starting points; the developer measures before release.
 6. How long a row may stay in `applying` before it is marked "Needs a look" (§9): the developer picks from Action Scheduler's own timeout and tests it.
 7. Whether common cache plugins purge a product's pages when its price is saved through the product object. The developer checks the top few and the readme says only what was seen.
-8. Whether carts keep a stale price after a scheduled change: the developer tests a cart across an apply.
+8. Answered: carts show the new price after an apply (test `Change\CartAcrossApplyTest`, WooCommerce 11.4.1); placed orders keep their price. Checkout is not covered by the test.
 9. Whether the stored user id of whoever scheduled a change needs a privacy exporter and eraser row: provisionally yes (#40, `Privacy\Tools`); Mike reviews at the release gate.
 
 ## 16. Sources
