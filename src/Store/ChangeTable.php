@@ -218,6 +218,23 @@ final class ChangeTable {
 	}
 
 	/**
+	 * How many pending rows are due before a time.
+	 *
+	 * @param string $gmt Cut-off, 'Y-m-d H:i:s' in GMT.
+	 */
+	public static function count_pending_before( string $gmt ): int {
+		global $wpdb;
+		$table = esc_sql( Installer::table() );
+		$total = self::quietly(
+			static function () use ( $wpdb, $table, $gmt ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- Table name from Installer; the value is prepared.
+				return $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s AND run_at_gmt < %s", self::PENDING, $gmt ) );
+			}
+		);
+		return (int) $total;
+	}
+
+	/**
 	 * Rows per status, every status present.
 	 *
 	 * @return array<string, int>

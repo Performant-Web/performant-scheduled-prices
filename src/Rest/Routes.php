@@ -22,6 +22,7 @@ final class Routes {
 	public static function register(): void {
 		ScheduleController::register( self::NAMESPACE );
 		ChangesController::register( self::NAMESPACE );
+		DiagnosticsController::register( self::NAMESPACE );
 	}
 
 	/**

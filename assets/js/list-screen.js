@@ -38,7 +38,29 @@
 		speak( text.undoDone );
 	}
 
+	function copyDiagnostics( button ) {
+		button.disabled = true;
+		apiFetch( { path: '/performant-scheduled-prices/v1/diagnostics' } )
+			.then( function ( data ) {
+				return window.navigator.clipboard.writeText( data.text );
+			} )
+			.then( function () {
+				speak( text.copied );
+			} )
+			.catch( function () {
+				speak( text.copyFailed, 'assertive' );
+			} )
+			.finally( function () {
+				button.disabled = false;
+			} );
+	}
+
 	document.addEventListener( 'click', function ( event ) {
+		const copy = event.target.closest( '[data-perfsp-copy-diagnostics]' );
+		if ( copy ) {
+			copyDiagnostics( copy );
+			return;
+		}
 		const button = event.target.closest( '[data-perfsp-action]' );
 		if ( ! button || button.disabled ) {
 			return;
