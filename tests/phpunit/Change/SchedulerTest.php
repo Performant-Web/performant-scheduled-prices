@@ -28,6 +28,13 @@ class SchedulerTest extends WP_UnitTestCase {
 	 */
 	private $http_calls = 0;
 
+	/**
+	 * Product whose action Action Scheduler is made to refuse.
+	 *
+	 * @var int
+	 */
+	private $refused_product = 0;
+
 	public function set_up() {
 		parent::set_up();
 		Products::skip_without_woocommerce( $this );
@@ -53,6 +60,7 @@ class SchedulerTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		as_unschedule_all_actions( Scheduler::HOOK );
+		remove_filter( 'pre_as_schedule_single_action', array( $this, 'refuse_action_for_refused_product' ), 10 );
 		$this->drop_table();
 		delete_option( Installer::VERSION_OPTION );
 		delete_option( 'timezone_string' );
@@ -159,6 +167,42 @@ class SchedulerTest extends WP_UnitTestCase {
 		$this->assertSame( $sale, $out['not_saved'][0]['product_id'] );
 		$this->assertContains( 'The sale price would be higher than this price', $out['not_saved'][0]['errors'] );
 		$this->assertSame( 1, $this->action_count() );
+	}
+
+	public function test_refused_action_cancels_its_row_and_the_rest_are_saved() {
+		$ids                   = Products::batch( 3 );
+		$this->refused_product = $ids[1];
+		add_filter( 'pre_as_schedule_single_action', array( $this, 'refuse_action_for_refused_product' ), 10, 4 );
+		$out = Scheduler::confirm( $this->input( array_fill_keys( $ids, '500.00' ) ), 1, $this->now() );
+
+		$this->assertSame( 2, $out['saved'] );
+		$this->assertCount( 2, $out['change_ids'] );
+		$this->assertSame( $ids[1], $out['not_saved'][0]['product_id'] );
+		$this->assertContains( 'Could not be scheduled.', $out['not_saved'][0]['errors'] );
+		$cancelled = ChangeTable::query( array( 'statuses' => array( ChangeTable::CANCELLED ) ) );
+		$this->assertCount( 1, $cancelled );
+		$this->assertSame( $ids[1], (int) $cancelled[0]['product_id'] );
+		$this->assertSame( 'Could not be scheduled.', $cancelled[0]['reason'] );
+		$this->assertFalse( as_has_scheduled_action( Scheduler::HOOK, array( $cancelled[0]['id'] ), Scheduler::GROUP ) );
+		$this->assertSame( 2, ChangeTable::count( array( 'pending' ) ) );
+		foreach ( $out['change_ids'] as $id ) {
+			$this->assertTrue( as_has_scheduled_action( Scheduler::HOOK, array( $id ), Scheduler::GROUP ) );
+		}
+		$this->assertSame( 2, $this->action_count() );
+	}
+
+	/**
+	 * Action Scheduler's pre-schedule filter: refuse the action of one product, as a failed insert would.
+	 *
+	 * @param mixed  $pre       Value from earlier filters.
+	 * @param int    $timestamp Run time.
+	 * @param string $hook      Action hook.
+	 * @param array  $args      Action arguments: the row id.
+	 * @return mixed 0 to refuse, otherwise $pre.
+	 */
+	public function refuse_action_for_refused_product( $pre, $timestamp, $hook, $args ) {
+		$row = Scheduler::HOOK === $hook ? ChangeTable::get( (int) $args[0] ) : null;
+		return $row && (int) $row['product_id'] === $this->refused_product ? 0 : $pre;
 	}
 
 	public function test_200_rows_and_no_scheduler() {
