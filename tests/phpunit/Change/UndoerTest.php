@@ -123,6 +123,26 @@ class UndoerTest extends WP_UnitTestCase {
 		$this->assertSame( 'applied', ChangeTable::get( $row )['status'] );
 	}
 
+	public function test_variation_with_trashed_parent_is_refused() {
+		$made      = Products::variable( array( 'S' => '10.00' ) );
+		$variation = $made['variations']['S'];
+		$row       = $this->applied( $variation, '10.00', '12.00' );
+		wp_trash_post( $made['parent'] );
+		// WooCommerce trashes variations with their parent; put the variation back to publish so only the parent is trashed.
+		$own = wc_get_product( $variation );
+		$own->set_status( 'publish' );
+		$own->save();
+		$this->assertSame( 'publish', wc_get_product( $variation )->get_status( 'edit' ) );
+
+		$result = Undoer::undo( $row );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfsp_cannot_undo', $result->get_error_code() );
+		$this->assertSame( 'Product no longer exists', $result->get_error_message() );
+		$this->assertSame( '12.00', wc_get_product( $variation )->get_regular_price() );
+		$this->assertSame( 'applied', ChangeTable::get( $row )['status'] );
+	}
+
 	public function test_failed_save_puts_the_row_back() {
 		$id  = Products::simple( '10.00' );
 		$row = $this->applied( $id, '10.00', '12.00' );
