@@ -1,6 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { applyChange, clearChanges, editPrice, makeDue, removeProducts, scheduleChange, seedProducts, type LabProducts } from '../utils/lab';
-import { testsCli } from '../utils/debug-log';
+import { testsCli, wpCli } from '../utils/debug-log';
 import { mainFlow, setPluginStatus } from '../utils/main-flow';
 
 // Org pain suite, no-email (QUALITY §3, SPEC §7 "Not doing": no email on apply; v0.1 names no email, so the
@@ -41,6 +41,14 @@ test.describe( 'Org pain suite: no email', () => {
 		clearChanges();
 		editPrice( lab.simple, '10.00' );
 		mailLog();
+
+		// Positive control: a wp_mail() call from outside our plugin must reach the logger, so an empty
+		// result below means "none", not "not recorded". Then the log is cleared for the flow.
+		wpCli( 'eval \'wp_mail( "control@example.test", "control", "control" );\'' );
+		const control = mailLog();
+		expect( control.map( ( mail ) => mail.subject ), 'the logger records the control wp_mail() call' ).toEqual( [ 'control' ] );
+		expect( control[ 0 ].callers.length, 'the control call names its callers' ).toBeGreaterThan( 0 );
+		expect( control[ 0 ].callers.some( ( file ) => file.startsWith( OURS ) ), 'the control call comes from outside our plugin' ).toBe( false );
 
 		await mainFlow( { browser, page, admin, editor, requestUtils } );
 
