@@ -196,12 +196,9 @@ final class ListScreen {
 			}
 			return;
 		}
-		$heads = $log
-			? array( 'Product', 'Old', 'New', 'Due', 'Ran', 'Scheduled by', 'Status', 'Reason', '' )
-			: array( 'Product', 'Price', 'Due', 'Status', '' );
 		echo '<table class="wp-list-table widefat fixed striped"><thead><tr>';
-		foreach ( $heads as $head ) {
-			echo '<th scope="col">' . esc_html( $head ? __( $head, 'performant-scheduled-prices-for-woocommerce' ) : '' ) . '</th>'; // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText -- Fixed list above.
+		foreach ( self::headings( $log ) as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $rows as $row ) {
@@ -219,6 +216,39 @@ final class ListScreen {
 		if ( $links ) {
 			echo '<div class="tablenav bottom"><div class="tablenav-pages">' . wp_kses_post( $links ) . '</div></div>';
 		}
+	}
+
+	/**
+	 * The column headings. Each one is a literal __() call so string extraction (wp i18n make-pot) finds it.
+	 *
+	 * @param bool $log Whether this is the Log tab.
+	 * @return string[]
+	 */
+	private static function headings( bool $log ): array {
+		if ( ! $log ) {
+			return array(
+				__( 'Product', 'performant-scheduled-prices-for-woocommerce' ),
+				__( 'Price', 'performant-scheduled-prices-for-woocommerce' ),
+				__( 'Due', 'performant-scheduled-prices-for-woocommerce' ),
+				__( 'Status', 'performant-scheduled-prices-for-woocommerce' ),
+				'',
+			);
+		}
+		return array(
+			__( 'Product', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: Column heading: the regular price before the change. */
+			__( 'Old', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: Column heading: the regular price after the change. */
+			__( 'New', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: Column heading: when the change was due to run. */
+			__( 'Due', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: Column heading: when the change actually ran. */
+			__( 'Ran', 'performant-scheduled-prices-for-woocommerce' ),
+			__( 'Scheduled by', 'performant-scheduled-prices-for-woocommerce' ),
+			__( 'Status', 'performant-scheduled-prices-for-woocommerce' ),
+			__( 'Reason', 'performant-scheduled-prices-for-woocommerce' ),
+			'',
+		);
 	}
 
 	/**

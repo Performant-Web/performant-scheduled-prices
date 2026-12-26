@@ -58,6 +58,18 @@ class ListScreenTest extends WP_UnitTestCase {
 		ListScreen::render();
 	}
 
+	public function test_the_log_headings_go_through_gettext_as_literal_strings() {
+		$id = ChangeTable::insert( $this->change() );
+		ChangeTable::transition( $id, 'pending', 'skipped', array( 'reason' => 'Gone' ) );
+		$marker = static function ( $translated, $text, $domain ) {
+			return 'Scheduled by' === $text && 'performant-scheduled-prices-for-woocommerce' === $domain ? 'MARKER-HEADING' : $translated;
+		};
+		add_filter( 'gettext', $marker, 10, 3 );
+		$html = $this->render( array( 'tab' => 'log' ) );
+		remove_filter( 'gettext', $marker, 10 );
+		$this->assertStringContainsString( '<th scope="col">MARKER-HEADING</th>', $html );
+	}
+
 	public function test_a_recent_skip_shows_the_notice() {
 		$id = ChangeTable::insert( $this->change() );
 		ChangeTable::transition( $id, 'pending', 'skipped', array( 'reason' => 'Product no longer exists' ) );
