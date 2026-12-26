@@ -130,6 +130,10 @@ class Scheduler {
 	/**
 	 * The preview marked with what changed since the owner looked, or null when nothing did.
 	 *
+	 * Only rows whose product is in $shown are compared here; a row missing from it is not flagged.
+	 * confirm_locked() still covers that row: Planner::verify() signs each row's old_price, so a price
+	 * that moved since the preview fails the token check.
+	 *
 	 * @param array<string, mixed> $preview Rebuilt preview.
 	 * @param array<int, string>   $shown   Old prices as shown.
 	 * @param string               $token   Token from the first preview.
