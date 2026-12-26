@@ -45,6 +45,12 @@ tests_add_filter(
 	}
 );
 
+// Log every query, so ApplierTest can count the ones our code makes (SPEC §10). Set here, before the
+// suite starts: it stays on for the whole PHPUnit process, and the log is cleared per run in the test.
+if ( ! defined( 'SAVEQUERIES' ) ) {
+	define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's own constant.
+}
+
 require $perfsp_tests_dir . '/includes/bootstrap.php';
 
 // get_plugin_data() for the header tests.
