@@ -145,6 +145,73 @@ class ChangeTableTest extends WP_UnitTestCase {
 		$this->assertSame( 3, ChangeTable::count( array( 'pending', 'applying' ) ) );
 	}
 
+	public function test_delete_settled_before_removes_only_settled_rows_due_before_cutoff() {
+		foreach ( array( 'pending', 'applying', 'applied', 'skipped', 'cancelled', 'undone' ) as $i => $status ) {
+			$this->add_with_status( 200 + $i, $status, '2029-01-01 00:00:00' );
+		}
+		$future = $this->add_with_status( 210, 'applied', '2031-01-01 00:00:00' );
+
+		$deleted = ChangeTable::delete_settled_before( '2030-01-01 00:00:00', 100 );
+
+		$this->assertSame( 4, $deleted );
+		$all  = array(
+			'statuses' => array( 'pending', 'applying', 'applied', 'skipped', 'cancelled', 'undone' ),
+			'per_page' => 100,
+		);
+		$left = wp_list_pluck( ChangeTable::query( $all ), 'status' );
+		sort( $left );
+		$this->assertSame( array( 'applied', 'applying', 'pending' ), $left );
+		$this->assertNotNull( ChangeTable::get( $future ) );
+	}
+
+	public function test_delete_settled_before_stops_at_limit() {
+		for ( $i = 0; $i < 5; $i++ ) {
+			$this->add_with_status( 300 + $i, 'applied', '2029-01-01 00:00:00' );
+		}
+
+		$this->assertSame( 2, ChangeTable::delete_settled_before( '2030-01-01 00:00:00', 2 ) );
+		$this->assertSame( 3, ChangeTable::count( array( 'applied' ) ) );
+		$this->assertSame( 0, ChangeTable::delete_settled_before( '2030-01-01 00:00:00', 0 ) );
+	}
+
+	public function test_delete_oldest_settled_takes_oldest_by_due_time_then_id() {
+		$first         = $this->add_with_status( 400, 'applied', '2030-01-01 00:00:00' );
+		$second        = $this->add_with_status( 401, 'skipped', '2030-01-01 00:00:00' );
+		$late          = $this->add_with_status( 402, 'cancelled', '2030-01-02 00:00:00' );
+		$older_waiting = $this->add( 403, array( 'run_at_gmt' => '2029-01-01 00:00:00' ) );
+
+		$this->assertSame( 2, ChangeTable::delete_oldest_settled( 2 ) );
+
+		$this->assertNull( ChangeTable::get( $first ) );
+		$this->assertNull( ChangeTable::get( $second ) );
+		$this->assertNotNull( ChangeTable::get( $late ) );
+		$this->assertNotNull( ChangeTable::get( $older_waiting ) );
+	}
+
+	public function test_delete_oldest_settled_never_takes_waiting_rows() {
+		$this->add_with_status( 500, 'pending', '2020-01-01 00:00:00' );
+		$this->add_with_status( 501, 'applying', '2020-01-01 00:00:00' );
+
+		$this->assertSame( 0, ChangeTable::delete_oldest_settled( 10 ) );
+		$this->assertSame( 0, ChangeTable::delete_oldest_settled( 0 ) );
+		$this->assertSame( 2, ChangeTable::count( array( 'pending', 'applying' ) ) );
+	}
+
+	public function test_delete_methods_are_quiet_when_table_missing() {
+		$this->drop_table();
+
+		$this->assertSame( 0, ChangeTable::delete_settled_before( '2030-01-01 00:00:00', 10 ) );
+		$this->assertSame( 0, ChangeTable::delete_oldest_settled( 10 ) );
+	}
+
+	private function add_with_status( int $product_id, string $status, string $run_at_gmt ): int {
+		$id = $this->add( $product_id, array( 'run_at_gmt' => $run_at_gmt ) );
+		if ( 'pending' !== $status ) {
+			ChangeTable::transition( $id, 'pending', $status );
+		}
+		return $id;
+	}
+
 	private function add( int $product_id, array $extra = array() ): int {
 		$defaults = array(
 			'product_id' => $product_id,
