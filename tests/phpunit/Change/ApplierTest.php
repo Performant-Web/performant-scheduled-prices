@@ -225,6 +225,7 @@ class ApplierTest extends WP_UnitTestCase {
 
 		$queries = $this->our_queries( $row );
 
+		$this->assert_counter_sees_the_change_write( $queries );
 		$this->assertSame( array(), array_unique( $bad ), 'No meta write is made from our src/.' );
 		global $wpdb;
 		foreach ( $queries as $sql ) {
@@ -239,6 +240,7 @@ class ApplierTest extends WP_UnitTestCase {
 
 		$queries = $this->our_queries( $row );
 
+		$this->assert_counter_sees_the_change_write( $queries );
 		$this->assertLessThanOrEqual( 6, count( $queries ), implode( "\n", $queries ) );
 	}
 
@@ -270,14 +272,16 @@ class ApplierTest extends WP_UnitTestCase {
 	 */
 	private function our_queries( int $row ): array {
 		global $wpdb;
-		$saved = $wpdb->queries;
-		if ( ! defined( 'SAVEQUERIES' ) ) {
-			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's own constant.
-		}
+		$saved_queries = $wpdb->queries;
+		// WordPress records queries because the bootstrap sets SAVEQUERIES; see bootstrap.php.
 		$wpdb->queries = array();
 
 		Applier::run( $row );
 
+		// Counted: queries whose backtrace has a frame in our src/. Dropped: any trace that also
+		// mentions WooCommerce's save path (WC_, wc_get_product, the post cache, meta helpers).
+		// That drop is safe for the posts/postmeta check because meta writes made from our src/
+		// are caught by the backtrace spy in test_prices_are_written_through_the_product_object.
 		$ours = array();
 		foreach ( $wpdb->queries as $query ) {
 			$trace = (string) $query[2];
@@ -285,8 +289,23 @@ class ApplierTest extends WP_UnitTestCase {
 				$ours[] = (string) $query[0];
 			}
 		}
-		$wpdb->queries = $saved;
+		$wpdb->queries = $saved_queries;
 		return $ours;
+	}
+
+	/**
+	 * Positive control: the counter must see our change-row UPDATE, or a count of 0 proves nothing.
+	 *
+	 * @param string[] $queries SQL from our_queries().
+	 */
+	private function assert_counter_sees_the_change_write( array $queries ): void {
+		$found = false;
+		foreach ( $queries as $sql ) {
+			if ( 0 === stripos( ltrim( $sql ), 'UPDATE' ) && false !== strpos( $sql, Installer::table() ) ) {
+				$found = true;
+			}
+		}
+		$this->assertTrue( $found, "The query counter recorded no UPDATE on the change table:\n" . implode( "\n", $queries ) );
 	}
 
 	private function set_run_at( int $row, string $run_at ): void {
