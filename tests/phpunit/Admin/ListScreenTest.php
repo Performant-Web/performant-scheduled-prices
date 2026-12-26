@@ -58,6 +58,27 @@ class ListScreenTest extends WP_UnitTestCase {
 		ListScreen::render();
 	}
 
+	public function test_without_woocommerce_the_page_says_how_many_changes_are_waiting() {
+		global $wp_filter;
+		unset( $wp_filter['perfsp_apply_change'] );
+		\Performant\ScheduledPrices\Plugin::wire( false );
+		$ids = array( ChangeTable::insert( $this->change() ), ChangeTable::insert( $this->change() ), ChangeTable::insert( $this->change() ) );
+		ChangeTable::transition( $ids[2], 'pending', 'applying' );
+
+		ob_start();
+		ListScreen::render_unavailable();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'WooCommerce isn&#039;t active', $html );
+		$this->assertStringContainsString( '3 changes are waiting', $html );
+
+		do_action( 'perfsp_apply_change', $ids[0] );
+		$this->assertSame( 'pending', ChangeTable::get( $ids[0] )['status'] );
+
+		$this->act_as( 'customer' );
+		$this->expectException( WPDieException::class );
+		ListScreen::render_unavailable();
+	}
+
 	public function test_the_log_headings_go_through_gettext_as_literal_strings() {
 		$id = ChangeTable::insert( $this->change() );
 		ChangeTable::transition( $id, 'pending', 'skipped', array( 'reason' => 'Gone' ) );

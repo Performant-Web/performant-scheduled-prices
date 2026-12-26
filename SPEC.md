@@ -230,7 +230,7 @@ Prices are stored and compared as the strings WooCommerce stores; we never round
 
 **Hooks and REST.** Action `perfsp_price_applied`; filter `perfsp_can_schedule` (a developer may block a product). Routes under `performant-scheduled-prices/v1`, all `manage_woocommerce` and a REST nonce: `GET /products`, `POST /preview`, `POST /batches`, `GET /changes`, `POST /changes/<id>/cancel`, `POST /changes/<id>/undo`.
 
-**Admin UI.** One submenu, WooCommerce → Scheduled Prices, with two tabs: Pending and Log, and a Schedule button that opens the schedule screen. Native tables and WordPress components. Empty, loading and error states as in F5; a REST failure shows the error text and a retry. No settings page except the retention and keep-data boxes in a section of the Log tab.
+**Admin UI.** One submenu, WooCommerce → Scheduled Prices, with two tabs: Pending and Log, and a Schedule button that opens the schedule screen. Native tables and WordPress components. Empty, loading and error states as in F5; a REST failure shows the error text and a retry. No settings page except the retention and keep-data boxes in a section of the Log tab. **WooCommerce missing:** only the Scheduled Prices page stays, at its usual URL with no parent menu, saying how many changes are waiting and that they apply after WooCommerce is active again; no REST route or apply action is wired.
 
 **Component → flows map** (approved with the spec):
 

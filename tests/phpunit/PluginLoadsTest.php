@@ -7,6 +7,8 @@
 
 namespace Performant\ScheduledPrices\Tests;
 
+use Performant\ScheduledPrices\Admin\ListScreen;
+use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Plugin;
 use WP_UnitTestCase;
 
@@ -35,5 +37,18 @@ class PluginLoadsTest extends WP_UnitTestCase {
 	public function test_boot_runs_once() {
 		Plugin::boot();
 		$this->assertSame( 1, did_action( 'perfsp_loaded' ) );
+	}
+
+	public function test_without_woocommerce_only_our_own_parts_are_wired() {
+		global $wp_filter;
+		unset( $wp_filter['rest_api_init'], $wp_filter['perfsp_apply_change'], $wp_filter['admin_menu'] );
+
+		Plugin::wire( false );
+
+		$this->assertFalse( has_action( 'rest_api_init' ) );
+		$this->assertFalse( has_action( 'perfsp_apply_change' ) );
+		$this->assertNotFalse( has_action( 'admin_menu', array( ListScreen::class, 'register_unavailable_menu' ) ) );
+		$this->assertFalse( has_action( 'admin_menu', array( ListScreen::class, 'register_menu' ) ) );
+		$this->assertNotFalse( has_action( Installer::CLEANUP_HOOK ) );
 	}
 }

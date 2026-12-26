@@ -48,6 +48,37 @@ final class Plugin {
 			add_filter( 'wpmu_drop_tables', array( Installer::class, 'drop_site_table' ), 10, 2 );
 		}
 
+		self::wire( self::woocommerce_active() );
+
+		/**
+		 * Fires once the plugin has booted.
+		 */
+		do_action( 'perfsp_loaded' );
+	}
+
+	/**
+	 * Whether WooCommerce is loaded. Every plugin is loaded by plugins_loaded, so the check is reliable here.
+	 */
+	public static function woocommerce_active(): bool {
+		return class_exists( 'WooCommerce', false );
+	}
+
+	/**
+	 * Hook the components. Without WooCommerce only our own parts and the "changes are waiting" screen are wired:
+	 * no REST route, no apply action, no wc_* or as_* call is reachable (SPEC §12, §14).
+	 *
+	 * @param bool $woocommerce Whether WooCommerce is loaded.
+	 */
+	public static function wire( bool $woocommerce ): void {
+		if ( ! $woocommerce ) {
+			add_action( 'admin_menu', array( ListScreen::class, 'register_unavailable_menu' ) );
+			add_action( Installer::CLEANUP_HOOK, array( Retention::class, 'on_cleanup' ) );
+			add_filter( 'wp_privacy_personal_data_exporters', array( Tools::class, 'register_exporter' ) );
+			add_filter( 'wp_privacy_personal_data_erasers', array( Tools::class, 'register_eraser' ) );
+			add_action( 'admin_init', array( Tools::class, 'add_policy_content' ) );
+			return;
+		}
+
 		add_action( 'admin_menu', array( ListScreen::class, 'register_menu' ) );
 		add_action( 'admin_enqueue_scripts', array( ListScreen::class, 'enqueue' ) );
 		// Site Health → Info only; the filter runs in the admin, never on a front-end page (Must never 6).
@@ -65,11 +96,6 @@ final class Plugin {
 		add_filter( 'wp_privacy_personal_data_exporters', array( Tools::class, 'register_exporter' ) );
 		add_filter( 'wp_privacy_personal_data_erasers', array( Tools::class, 'register_eraser' ) );
 		add_action( 'admin_init', array( Tools::class, 'add_policy_content' ) );
-
-		/**
-		 * Fires once the plugin has booted.
-		 */
-		do_action( 'perfsp_loaded' );
 	}
 
 	/**
