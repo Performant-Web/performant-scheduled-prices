@@ -38,7 +38,7 @@ class Scheduler {
 		global $wpdb;
 		$lock = $wpdb->prefix . 'perfsp_schedule';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A named lock, not data.
-		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 5 )', $lock ) ) ) {
+		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $lock, static::lock_wait() ) ) ) {
 			return new WP_Error( 'perfsp_busy', __( 'Another batch is being saved. Try again in a moment.', 'performant-scheduled-prices-for-woocommerce' ) );
 		}
 		try {
@@ -84,6 +84,13 @@ class Scheduler {
 			++$page;
 			$full = count( $rows ) === self::PAGE;
 		} while ( $full );
+	}
+
+	/**
+	 * Seconds a confirm waits for another confirm to finish. Overridden in tests so a held lock answers at once.
+	 */
+	protected static function lock_wait(): int {
+		return 5;
 	}
 
 	/**
