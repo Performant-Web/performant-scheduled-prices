@@ -27,6 +27,7 @@ The plugin saves each price through WooCommerce, so WooCommerce's own product ca
 
 = 0.1.0 =
 * In development.
+* Schedule screen: after a stale preview, the re-shown prices are kept, so the next Confirm can save them instead of being refused again.
 * Copy diagnostics: a button on the Pending tab and a Site Health → Info section give support details (versions, settings, scheduler state, recent changes). Nothing personal is included and nothing is sent.
 * After a scheduled price is written, WooCommerce's product transients are cleared for the product and its parent, and the perfsp_price_applied action fires.
 * Activation creates the changes table and the nightly clean-up event, on every site of a network; deactivation removes the event and keeps all data.
