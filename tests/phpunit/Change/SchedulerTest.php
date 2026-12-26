@@ -35,6 +35,13 @@ class SchedulerTest extends WP_UnitTestCase {
 	 */
 	private $refused_product = 0;
 
+	/**
+	 * A second database connection holding the schedule lock, or null.
+	 *
+	 * @var ?\mysqli
+	 */
+	private $lock_db = null;
+
 	public function set_up() {
 		parent::set_up();
 		Products::skip_without_woocommerce( $this );
@@ -59,6 +66,9 @@ class SchedulerTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		if ( $this->lock_db ) {
+			$this->lock_db->close(); // Closing the session frees any lock it still holds.
+		}
 		as_unschedule_all_actions( Scheduler::HOOK );
 		remove_filter( 'pre_as_schedule_single_action', array( $this, 'refuse_action_for_refused_product' ), 10 );
 		$this->drop_table();
@@ -118,6 +128,44 @@ class SchedulerTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( 0, ChangeTable::count( array( 'pending' ) ) );
 		$this->assertSame( 0, $this->action_count() );
+	}
+
+	public function test_a_second_confirm_while_the_lock_is_held_is_busy_then_saves_once() {
+		$id            = Products::simple( '10.00' );
+		$input         = $this->input( array( $id => '12.00' ) );
+		$this->lock_db = $this->hold_schedule_lock();
+
+		$start   = microtime( true );
+		$busy    = $this->scheduler_without_lock_wait()::confirm( $input, 1, $this->now() );
+		$elapsed = microtime( true ) - $start;
+
+		$this->assertWPError( $busy );
+		$this->assertSame( 'perfsp_busy', $busy->get_error_code() );
+		$this->assertLessThan( 2, $elapsed, 'The busy answer must not wait for the lock.' );
+		$this->assertSame( 0, ChangeTable::count( array( 'pending' ) ) );
+		$this->assertSame( 0, $this->action_count() );
+
+		$this->release_schedule_lock( $this->lock_db );
+		$this->lock_db = null;
+		$out           = Scheduler::confirm( $input, 1, $this->now() );
+
+		$this->assertSame( 'saved', $out['status'] );
+		$this->assertSame( 1, $out['saved'] );
+		$this->assertSame( 1, ChangeTable::count( array( 'pending' ) ) );
+		$this->assertSame( 1, $this->action_count() );
+	}
+
+	public function test_a_product_with_no_regular_price_is_confirmed_with_an_empty_old_price() {
+		$id  = Products::no_price();
+		$out = Scheduler::confirm( $this->input( array( $id => '12.00' ) ), 1, $this->now() );
+
+		$this->assertSame( 'saved', $out['status'] );
+		$this->assertSame( 1, $out['saved'] );
+		$this->assertSame( array(), $out['not_saved'] );
+		$row = ChangeTable::get( $out['change_ids'][0] );
+		$this->assertSame( '', $row['old_price'] );
+		$this->assertSame( '12.00', $row['new_price'] );
+		$this->assertSame( 1, $this->action_count() );
 	}
 
 	public function test_changed_price_is_stale() {
@@ -289,6 +337,44 @@ class SchedulerTest extends WP_UnitTestCase {
 				return false;
 			}
 		};
+	}
+
+	/**
+	 * A scheduler whose lock wait is zero, so a held lock answers at once.
+	 */
+	private function scheduler_without_lock_wait(): Scheduler {
+		return new class() extends Scheduler {
+			/**
+			 * No wait for the lock.
+			 */
+			protected static function lock_wait(): int {
+				return 0;
+			}
+		};
+	}
+
+	/**
+	 * Take the schedule lock from a second connection, as a concurrent confirm would.
+	 */
+	private function hold_schedule_lock(): \mysqli { // phpcs:ignore WordPress.DB.RestrictedClasses.mysql__mysqli -- A second session is the only way to hold a lock another request holds.
+		global $wpdb;
+		$host_port = explode( ':', DB_HOST, 2 );
+		$db        = new \mysqli( $host_port[0], DB_USER, DB_PASSWORD, DB_NAME, isset( $host_port[1] ) ? (int) $host_port[1] : 3306 ); // phpcs:ignore WordPress.DB.RestrictedClasses.mysql__mysqli
+		$name      = $db->real_escape_string( $wpdb->prefix . 'perfsp_schedule' );
+		$result    = $db->query( "SELECT GET_LOCK('{$name}', 0)" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A named lock, from a second connection.
+		$this->assertSame( 1, (int) $result->fetch_row()[0], 'The test could not take the lock.' );
+		return $db;
+	}
+
+	/**
+	 * Release the schedule lock held by hold_schedule_lock()'s connection.
+	 *
+	 * @param \mysqli $db The connection that holds it.
+	 */
+	private function release_schedule_lock( \mysqli $db ): void {
+		global $wpdb;
+		$name = $db->real_escape_string( $wpdb->prefix . 'perfsp_schedule' );
+		$db->query( "SELECT RELEASE_LOCK('{$name}')" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A named lock, from a second connection.
 	}
 
 	private function action_count(): int {

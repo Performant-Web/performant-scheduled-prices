@@ -8,6 +8,7 @@
 namespace Performant\ScheduledPrices\Tests\Change;
 
 use Performant\ScheduledPrices\Change\Applier;
+use Performant\ScheduledPrices\Change\Undoer;
 use Performant\ScheduledPrices\Change\Validator;
 use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Store\ChangeTable;
@@ -93,6 +94,31 @@ class ApplierTest extends WP_UnitTestCase {
 		$this->assertSame( 'Price was edited after scheduling (now 11.00, expected 10.00)', ChangeTable::get( $row )['reason'] );
 		$this->assertSame( '11.00', wc_get_product( $id )->get_regular_price() );
 		$this->assertTrue( Validator::check_waiting( $id ) );
+	}
+
+	public function test_a_product_with_no_regular_price_gets_the_price_and_undo_clears_it() {
+		$id  = Products::no_price();
+		$row = $this->add( $id, '', '12.00' );
+
+		$this->assertSame( 'applied', Applier::run( $row ) );
+		$this->assertSame( '12.00', wc_get_product( $id )->get_regular_price() );
+		$this->assertSame( '', ChangeTable::get( $row )['applied_old_price'] );
+
+		$this->assertTrue( Undoer::undo( $row ) );
+		$this->assertSame( '', wc_get_product( $id )->get_regular_price() );
+		$this->assertSame( ChangeTable::UNDONE, ChangeTable::get( $row )['status'] );
+	}
+
+	public function test_a_product_with_no_regular_price_edited_by_hand_is_skipped() {
+		$id  = Products::no_price();
+		$row = $this->add( $id, '', '12.00' );
+		$p   = wc_get_product( $id );
+		$p->set_regular_price( '9.00' );
+		$p->save();
+
+		$this->assertSame( 'skipped', Applier::run( $row ) );
+		$this->assertSame( 'Price was edited after scheduling (now 9.00, expected none)', ChangeTable::get( $row )['reason'] );
+		$this->assertSame( '9.00', wc_get_product( $id )->get_regular_price() );
 	}
 
 	public function test_missing_trashed_and_orphaned_products_are_skipped() {
