@@ -9,7 +9,8 @@
  * - `ajax`: the admin-ajax hooks (`wp_ajax_*`, `wp_ajax_nopriv_*`) named `perfsp_*` or with a
  *   callback in our plugin's folder;
  * - `admin_post`: the same for `admin_post_*` and `admin_post_nopriv_*`;
- * - `rest`: the REST routes under `/performant-scheduled-prices/` or with a callback in our plugin's folder;
+ * - `rest`: the REST routes under `/performant-scheduled-prices/` or with a callback in our plugin's folder,
+ *   except the namespace index (`/performant-scheduled-prices/v1`), which WordPress itself registers and answers;
  * - `nonce`: with `?nonce_for=<action>`, the current user's nonce for that action, so the spec can
  *   send a valid nonce from a user who lacks the capability.
  *
@@ -85,6 +86,9 @@ function perfsp_e2e_our_hooks( array $prefixes ): array {
 function perfsp_e2e_our_routes(): array {
 	$found = array();
 	foreach ( rest_get_server()->get_routes() as $route => $endpoints ) {
+		if ( '/performant-scheduled-prices/v1' === $route ) {
+			continue;
+		}
 		$ours = str_starts_with( $route, '/performant-scheduled-prices/' );
 		foreach ( $endpoints as $endpoint ) {
 			foreach ( array( 'callback', 'permission_callback' ) as $key ) {
