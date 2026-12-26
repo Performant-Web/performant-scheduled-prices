@@ -80,6 +80,8 @@ final class ListScreen {
 					'retry'      => __( 'Retry', 'performant-scheduled-prices-for-woocommerce' ),
 					'cancelDone' => __( 'The change was cancelled.', 'performant-scheduled-prices-for-woocommerce' ),
 					'undoDone'   => __( 'The old price was put back.', 'performant-scheduled-prices-for-woocommerce' ),
+					'copied'     => __( 'Copied.', 'performant-scheduled-prices-for-woocommerce' ),
+					'copyFailed' => __( 'Could not copy. The same text is under Tools → Site Health → Info.', 'performant-scheduled-prices-for-woocommerce' ),
 					'failed'     => __( 'That did not work.', 'performant-scheduled-prices-for-woocommerce' ),
 				)
 			) . ';',
@@ -117,6 +119,7 @@ final class ListScreen {
 		} else {
 			self::skipped_notice( $base . '&tab=log' );
 			self::table( ChangeTable::WAITING, 'ASC', $paged, false );
+			Diagnostics::render_button();
 		}
 		echo '</div>';
 	}

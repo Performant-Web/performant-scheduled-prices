@@ -186,9 +186,10 @@ How these were chosen: the phrases the research file expects people to search. S
 | 11 | `Cache\Refresher` | After a write, clears WooCommerce's product transients and fires `perfsp_price_applied` | WooCommerce |
 | 12 | `Admin\ScheduleScreen` | Product search, price entry, date and time, preview, confirm | Planner, Scheduler |
 | 13 | `Admin\ListScreen` (and `Admin\LogSettings`, the retention and keep-data form) | Pending and log tabs, cancel, undo, notices for skipped rows | ChangeTable |
-| 14 | `Rest\Routes` | Search, preview, confirm, cancel, undo, list (`Routes` registers and checks permission; `ScheduleController` does search, preview, confirm) | all services |
+| 14 | `Rest\Routes` | Search, preview, confirm, cancel, undo, list, diagnostics (`Routes` registers and checks permission; `ScheduleController` does search, preview, confirm; `DiagnosticsController` serves `GET /diagnostics`, the text for Copy diagnostics) | all services |
 | 15 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | ChangeTable |
 | 16 | `Privacy\Tools` | Personal-data exporter and eraser for `created_by`, and the suggested privacy-policy text (§13) | ChangeTable |
+| 17 | `Admin\Diagnostics` | The Copy diagnostics text: a button on the Pending tab that fetches it from the REST route on click, and a Site Health → Info section; no personal data, nothing sent | ChangeTable, Retention |
 
 **Data.** Table `{prefix}perfsp_changes`:
 
