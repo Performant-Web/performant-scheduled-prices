@@ -7,7 +7,7 @@
 | Slug | `performant-scheduled-prices-for-woocommerce` (free on WordPress.org when checked 2026-12-25; `performant-scheduled-prices` also free; recheck before submission) |
 | Status | approved 2026-12-25 |
 | Category | store-operations |
-| Last updated | 2026-12-25 |
+| Last updated | 2026-12-26 (v0.2 added) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`); WooCommerce: the floor in that file |
 | Research | factory `research/performant-scheduled-prices.md` (figures of 2026-12-25) |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -70,6 +70,16 @@ Demand is not measured (§15, 1): no forum threads were counted. The pains below
 | Command Palette integration | not doing | §7 |
 | HPOS compatibility | v0.1 | §11 |
 
+**Parity, v0.2.** Each row marked *later* above becomes a feature in v0.2, except where noted:
+
+| Their free version | Ours in **v0.2** | Where |
+| --- | --- | --- |
+| Several scheduled prices per product | **v0.2**, as a chain in time order | F10 |
+| Fixed price, percentage or fixed-amount rules | **v0.2**: percentage and fixed amount, up or down, turned into a fixed new price in the preview | F11 |
+| Campaigns by category or tag | **v0.2**, for the regular price | F12 |
+| CSV import and export | **v0.2**: import a file into the same preview; export the pending list and the log | F13, F14 |
+| Expiry and activation notifications | **not written in v0.2**: an email leaves the site; Mike decides (see the pull request) | §7 |
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -107,6 +117,20 @@ How these were chosen: the phrases the research file expects people to search. S
 | Privacy: an exporter and eraser for the scheduler's user id, and suggested policy text, §13 | yes |
 
 **Not doing (v1), and why:** sale prices and sale schedules (core does them); percentage or rule-based changes; CSV import; category batches; email on apply; EU Omnibus price history (a legal question, not a feature of v0.1); price fields on the product edit screen (one screen is smaller); several pending changes per product; a dashboard widget or any notice outside our screen.
+
+**Scope, v0.2** (every line is marked **v0.2**; the v0.1 table and text above stand as written):
+
+| Capability | In v0.2 |
+| --- | --- |
+| **v0.2** Several pending changes per product or variation, each later than the one before (F10) | yes |
+| **v0.2** Percentage and fixed-amount rules, up or down, previewed as old → new (F11) | yes |
+| **v0.2** A batch chosen by product category or tag (F12) | yes |
+| **v0.2** CSV import of a batch into the same preview (F13) | yes |
+| **v0.2** CSV export of the pending list and of the log, without user ids (F14) | yes |
+| **v0.2** Notifications by email on apply or skip | no: off-site data; a decision for Mike |
+| **v0.2** Minimum and maximum final price; overlap priority; EU Omnibus history; sales; dashboard widget | still not doing, for the reasons above |
+
+Everything in v0.2 follows §6 Must never. Rules, campaigns and imports only fill the rows of the preview; the preview, the confirmation and the apply path are the ones of F2 and F3.
 
 ## 8. User flows and acceptance criteria
 
@@ -167,6 +191,50 @@ How these were chosen: the phrases the research file expects people to search. S
 9. **F9. Uninstall.**
    - [ ] Given "Keep the log and settings when the plugin is deleted" unticked, when the plugin is deleted, then pending actions, the table and options are removed; ticked, they stay. Deactivating removes nothing; pending changes wait (§14).
 
+### v0.2 features
+
+10. **F10. Several pending changes per product (v0.2).** From v0.2 this replaces the single refusal "Already has a change waiting. Cancel it first." of F1; every other F1 line stands. The changes of one product form a chain in time order. The old price recorded for a later change is the new price of the one before it.
+   - [ ] Given a product with a pending change to 12.00 on 1 Feb, when the owner schedules 14.00 on 1 Mar, then the preview shows 12.00 → 14.00 and Confirm stores it.
+   - [ ] Given a time equal to or before the product's last pending change, then it is refused: "Choose a time after the change already waiting (1 Feb 2027, 09:00)."
+   - [ ] Given the earlier change is applied, then the later one applies when due, because the price now equals its recorded old price.
+   - [ ] Given the earlier change was skipped (a hand edit, a deleted product), then the later one is skipped with "The change before it did not apply" and the owner is told on our screen.
+   - [ ] Given Cancel on a change that has later pending changes, then it is refused: "Cancel the later changes first." and nothing changes.
+   - [ ] Given Undo on an applied change while a later one is applied, then Undo is refused as in F6 (the price differs).
+   - [ ] Given a user without `manage_woocommerce`, or no nonce, then it is refused with 403 as in F5. Empty and error states are those of F1 and F5.
+
+11. **F11. Rules: percentage and fixed amount (v0.2).** On the schedule screen, a row may take a rule instead of a typed price: "raise by %", "lower by %", "raise by amount", "lower by amount".
+   - [ ] Given a regular price of 10.00 and "raise by 10 %", then the preview shows 10.00 → 11.00; the stored change holds the fixed new price 11.00 and the rule is not stored.
+   - [ ] Given a result with more decimals than the store's price decimals, then it is rounded to the store's price decimals with WooCommerce's rounding, and the preview shows the rounded price.
+   - [ ] Given one rule applied to a batch, then each row is calculated from its own price (for a product with a pending change, from the price that change leaves), and each row can be edited by hand in the preview.
+   - [ ] Given a result of zero or less, or a rule value that is empty, negative or not a number, then the row is refused with the reason and not saved.
+   - [ ] Given a result not above the sale price, then the row carries the warning of F2 and is not saved on Confirm.
+   - [ ] Given a stale preview, then Confirm recalculates from the current prices and shows the preview again, as in F2.
+   - [ ] Given no permission or no nonce, then 403. Error state: the REST error text and a retry (§9).
+
+12. **F12. Batch by category or tag (v0.2).** The owner picks a product category or tag, a rule or a price, and a date and time; the plugin fills the preview with the matching products.
+   - [ ] Given a category of 14 simple products, then the preview lists the 14 with old → new; products can be unticked before Confirm; nothing is stored until Confirm.
+   - [ ] Given a category that holds a variable product, then its variations are listed (a variable parent is not offered, as in F1).
+   - [ ] Given a category that holds grouped products, drafts, trashed products, or types we don't support, then they are left out and the preview says how many and why.
+   - [ ] Given a product that already has a pending change later than the chosen time, then its row is refused as in F10.
+   - [ ] Given more than 200 matching rows, then none are listed and the screen says "This category has 340 products. Choose a smaller group or tag (limit 200)."
+   - [ ] Given a category with no products, then the screen says so and nothing is previewed.
+   - [ ] Given no permission or no nonce, then 403.
+
+13. **F13. CSV import (v0.2).** The owner uploads a `.csv` file; its rows fill the same preview. Columns: `product` (an id or a SKU), `new_price`, and an optional `run_at` (store time, `YYYY-MM-DD HH:MM`); the screen's date and time apply to a row without `run_at`.
+   - [ ] Given a file of 14 valid rows, then the preview lists them as in F2 and nothing is stored until Confirm; the file itself is not kept.
+   - [ ] Given a row whose product is not found, whose price is invalid or whose time is in the past or does not exist, then that row is listed as refused with the reason and the others stay.
+   - [ ] Given a SKU that matches no product or an id of a variable parent, then it is refused (F1).
+   - [ ] Given a file over 1 MB, over 200 rows, without the `product` or `new_price` column, or that is not text, then the whole file is refused with the reason and nothing is previewed.
+   - [ ] Given a comma or a semicolon as the separator, a byte order mark, or quoted fields, then the file reads correctly.
+   - [ ] Given no permission or no nonce, then 403.
+
+14. **F14. CSV export (v0.2).** Buttons on the Pending and Log tabs download the list as it is filtered.
+   - [ ] Given pending changes, then the Pending export has one row each: product id, name, old, new, due time (store time and UTC), status.
+   - [ ] Given the log, then the Log export adds run time and reason; it never holds `created_by` or any user.
+   - [ ] Given a name or reason that starts with `=`, `+`, `-` or `@`, then the export prefixes it so a spreadsheet does not run it.
+   - [ ] Given no rows, then the button is disabled and the screen says there is nothing to export.
+   - [ ] Given no permission or no nonce, then 403 and no file.
+
 ## 9. Design
 
 **Components** (thin plugin, fat core: C5 job runner, C6 event log and C3 admin UI kit come from the core and are not listed):
@@ -190,6 +258,22 @@ How these were chosen: the phrases the research file expects people to search. S
 | 15 | `Lifecycle\Installer` | Creates and upgrades the table; uninstall | ChangeTable |
 | 16 | `Privacy\Tools` | Personal-data exporter and eraser for `created_by`, and the suggested privacy-policy text (§13) | ChangeTable |
 | 17 | `Admin\Diagnostics` | The Copy diagnostics text: a button on the Pending tab that fetches it from the REST route on click, and a Site Health → Info section; no personal data, nothing sent | ChangeTable, Retention |
+
+**Components added in v0.2** (numbering continues; none of the above is reworded):
+
+| # | Component | Job | Depends on |
+| --- | --- | --- | --- |
+| 18 | `Change\RuleCalculator` (**v0.2**) | Turns a percentage or amount rule and a price into a fixed new price, rounded to the store's price decimals (F11) | none |
+| 19 | `Change\CampaignResolver` (**v0.2**) | Lists the products and variations of a category or tag, leaves out unsupported ones, stops over 200 rows (F12) | WooCommerce |
+| 20 | `Csv\Importer` (**v0.2**) | Reads an uploaded file with PHP's own CSV functions, validates it, returns preview rows; stores nothing and keeps no file (F13) | Planner |
+| 21 | `Csv\Exporter` (**v0.2**) | Writes the pending list or the log as CSV with formula-safe cells and no user id (F14) | ChangeTable |
+| 22 | `Admin\ExportAction` (**v0.2**) | The download route for F14: capability and nonce, then streams the file | Exporter |
+
+Changed in v0.2 (behaviour only, in the existing components): `Change\Validator` allows a chain and checks its order (F10); `Change\Planner` takes a rule, a category or tag and an import, and bases a row on the price the product's last pending change leaves; `Change\Canceller` refuses a change that has later pending ones; `Change\Applier` skips a change whose predecessor did not apply (F10). `Admin\ScheduleScreen` gains the rule, category and file inputs; `Admin\ListScreen` gains the export buttons.
+
+**v0.2 data.** No new table, column or option. A rule, category or import is turned into fixed new prices in the preview, so the stored row is the same as in v0.1. The chain is read from `old_price` and `run_at_gmt`; no new index is needed (the existing `product_id`, `status` index serves it).
+
+**v0.2 routes.** Under the same namespace, all `manage_woocommerce` and a REST nonce: `GET /terms` (categories and tags), `POST /preview` accepts a rule, a term or a file (multipart) as well as typed rows. The export is one `admin-post.php` action, `perfsp_export`, with capability and nonce; it is listed in the security spec with the v0.1 routes.
 
 **Data.** Table `{prefix}perfsp_changes`:
 
@@ -243,6 +327,8 @@ Prices are stored and compared as the strings WooCommerce stores; we never round
 | `src/Change/Undoer*` | F6 | shop_manager, administrator |
 | `src/Store/*`, `src/Lifecycle/*` | F7, F9 | administrator |
 | `src/Admin/*`, `src/Rest/*` | F1, F2, F5, F6, F7 | shop_manager, administrator, customer (refused) |
+| **v0.2** `src/Change/RuleCalculator*`, `src/Change/CampaignResolver*` | F11, F12 | shop_manager, administrator |
+| **v0.2** `src/Csv/*`, `src/Admin/ExportAction*` | F13, F14 | shop_manager, administrator, customer (refused) |
 
 ## 10. Performance budget
 
@@ -253,6 +339,10 @@ Prices are stored and compared as the strings WooCommerce stores; we never round
 | Our list screen | at most 6 queries and 300 ms on 10,000 rows | PHPUnit and the nightly fixture |
 | A batch confirm | 200 rows per request (starting point to confirm) | a test with 200 rows |
 | Clean-up | 500 rows per batch, 20 seconds per batch | a test with 10,000 rows |
+| **v0.2** Preview of a category, tag or file | 200 rows per request and at most 10 queries beyond the product reads (starting point to confirm) | a test with 200 rows |
+| **v0.2** Import file | 1 MB and 200 rows; read once, never stored | a test at the limits |
+| **v0.2** Export | streamed in pages of 500 rows; at most 2 queries per page | a test with 10,000 rows |
+| **v0.2** Front-end page and other admin pages | still +0 queries and 0 bytes: nothing in v0.2 runs on a page load | the `zero-queries` test |
 
 ## 11. Compatibility
 
@@ -283,6 +373,15 @@ Prices are stored and compared as the strings WooCommerce stores; we never round
 | F7 | PHPUnit `retention` | cap and age respected; pending never deleted |
 | F9 | PHPUnit `uninstall` | removed or kept per box |
 | Nightly | CI `woocommerce-latest` | schedule, apply and undo pass on the newest WooCommerce |
+| **v0.2** F10 | PHPUnit `chain` | order enforced; later applies after earlier; later skipped when the earlier is skipped; cancel in the middle refused; the second run of either writes nothing |
+| **v0.2** F11 | PHPUnit `rules` | percentage and amount, up and down; rounding to store decimals; zero or negative refused; nothing stored but the fixed price |
+| **v0.2** F12 | PHPUnit + Playwright `campaign` | category and tag expansion, variations, left-out types, the 200 limit, nothing stored before Confirm |
+| **v0.2** F13 | PHPUnit + Playwright `csv-import` | valid and refused rows, both separators, byte order mark, size and row limits, no file kept, nothing stored before Confirm |
+| **v0.2** F14 | PHPUnit `csv-export` | columns, no user id, formula prefix, 403 without capability or nonce |
+| **v0.2** Must never 2, 3, 8 | PHPUnit `v02-never` | a batch from a rule, term or file is refused without Confirm; a hand edit still skips a chained change; Undo after a later apply is refused |
+| **v0.2** Must never 7 | PHPUnit `no-outside-calls` | still no HTTP request, with an import and an export run |
+
+**v0.2 edge cases:** a chain of three where the middle is cancelled last; two changes for one product with the same time; a rule on a product with no regular price (refused); a category with a product in two categories (listed once); a file with duplicate products (the second row is refused as the same time, or chained if later); a file with formulas in a cell; a 200-row batch where one product was deleted after the preview.
 
 Edge cases: a variation of a deleted parent; a variation whose parent is trashed; a product with no regular price; a price with a thousands separator or a comma decimal; a zero price; a very large batch; two administrators scheduling the same product at once; Action Scheduler tables missing; WooCommerce deactivated while rows are pending (the screen says so; nothing runs; §14); multisite.
 
@@ -291,6 +390,7 @@ Edge cases: a variation of a deleted parent; a variation whose parent is trashed
 - **External requests:** none. Never telemetry. Readme "External services": "This plugin makes no outside requests."
 - **Personal data stored:** none apart from the id of the user who scheduled a change. The Log shows it to administrators and shop managers. It is a user id, not a name or an email. Provisionally (#40, reviewed at the release gate) it is treated as personal data: the exporter lists the changes a user scheduled (100 per page); the eraser sets `created_by` to 0 on their rows, 500 per call, and keeps the rows and prices so the log stays whole (the Log shows "Deleted user"). The plugin suggests privacy-policy text saying so.
 - **Capability and nonce:** every screen and route needs `manage_woocommerce`; every write needs a nonce. Output escaped. Routes accept ids and numbers, never URLs or code.
+- **v0.2:** no new personal data and no outside request. An uploaded file is read from PHP's temporary upload and discarded in the same request. The export has no user id. The export action and the import route need `manage_woocommerce` and a nonce; imported cells are treated as text, escaped on output and never run.
 
 ## 14. Install, upgrade, deactivate, uninstall
 
@@ -307,6 +407,11 @@ Install creates the table and the nightly event. Upgrade runs `dbDelta` by `perf
 7. Whether common cache plugins purge a product's pages when its price is saved through the product object. The developer checks the top few and the readme says only what was seen.
 8. Answered: carts show the new price after an apply (test `Change\CartAcrossApplyTest`, WooCommerce 11.4.1); placed orders keep their price. Checkout is not covered by the test.
 9. Whether the stored user id of whoever scheduled a change needs a privacy exporter and eraser row: provisionally yes (#40, `Privacy\Tools`); Mike reviews at the release gate.
+10. **v0.2.** Whether the closest competitor's chain of prices handles a skipped earlier change the way F10 does: its page does not say; unknown, not copied.
+11. **v0.2.** Rounding of percentage results: WooCommerce's rounding to the store's price decimals is the starting point; whether owners want price endings such as `.99` is not measured and is not in v0.2.
+12. **v0.2.** The 200-row and 1 MB limits for a category, a file and a preview are starting points; the developer measures them (§10).
+13. **v0.2.** Whether Action Scheduler handles many actions for one product in one minute without delay: the developer tests with the `chain` test.
+14. **v0.2.** Whether spreadsheet programs on the owners' side open the export with the right encoding; the file is UTF-8 with a byte order mark as a starting point, to verify.
 
 ## 16. Sources
 
