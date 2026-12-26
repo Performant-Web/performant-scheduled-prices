@@ -53,6 +53,46 @@ final class ListScreen {
 	}
 
 	/**
+	 * Without WooCommerce: keep the page at its usual URL, with no parent menu, saying changes are waiting.
+	 */
+	public static function register_unavailable_menu(): void {
+		$title = __( 'Scheduled Prices', 'performant-scheduled-prices-for-woocommerce' );
+		add_submenu_page(
+			'', // No parent: the page is reachable by URL only.
+			$title,
+			$title,
+			'manage_woocommerce', // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's capability, kept on the role.
+			self::SLUG,
+			array( self::class, 'render_unavailable' )
+		);
+	}
+
+	/**
+	 * The page while WooCommerce is not loaded: only the count of waiting changes.
+	 */
+	public static function render_unavailable(): void {
+		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's capability.
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-scheduled-prices-for-woocommerce' ), 403 );
+		}
+		$count = ChangeTable::count( ChangeTable::WAITING );
+		echo '<div class="wrap perfsp-list"><h1>' . esc_html__( 'Scheduled Prices', 'performant-scheduled-prices-for-woocommerce' ) . '</h1><p>';
+		echo esc_html(
+			sprintf(
+				/* translators: %d: number of changes waiting. */
+				_n(
+					"WooCommerce isn't active, so scheduled prices can't be applied. %d change is waiting. It applies on WooCommerce's next scheduler run after it is active again; an overdue one applies then too, unless you cancel it.",
+					"WooCommerce isn't active, so scheduled prices can't be applied. %d changes are waiting. They apply on WooCommerce's next scheduler run after it is active again; overdue ones apply then too, unless you cancel them.",
+					$count,
+					'performant-scheduled-prices-for-woocommerce'
+				),
+				$count
+			)
+		);
+		echo '</p></div>';
+	}
+
+	/**
 	 * Load the script on our page only (SPEC §10).
 	 *
 	 * @param string $hook_suffix The admin page's hook suffix.
