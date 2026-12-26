@@ -26,7 +26,14 @@ test.describe( 'Org pain suite: text domain', () => {
 	} );
 
 	test( 'a non-English locale loads our text domain without an early notice, and the heading is translated', async ( { page } ) => {
+		// Positive control: the site writes a notice to debug.log, so an empty notice list below means
+		// "none", not "not written". The log is cleared again before the screen loads.
 		clearDebugLog();
+		wpCli( `eval '_doing_it_wrong( "perfsp_textdomain_control", "control", "0.0.0" );'` );
+		expect( readDebugLog(), 'the tests site writes a notice to debug.log' ).toContain( 'perfsp_textdomain_control' );
+
+		clearDebugLog();
+		// Our Pending screen: ListScreen::SLUG (src/Admin/ListScreen.php) renders the list at this page.
 		const response = await page.goto( OUR_SCREEN );
 		expect( response?.status(), 'our screen loads in de_DE' ).toBe( 200 );
 		await expect( page.locator( 'h1', { hasText: 'Precios programados' } ) ).toBeVisible();
