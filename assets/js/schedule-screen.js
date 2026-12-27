@@ -8,6 +8,7 @@
 	const $ = ( id ) => document.getElementById( id );
 
 	const batch = []; // { id, name, regular, sale, price }
+	const rule = { type: '', value: '' }; // one rule for the batch; a row with no price takes it (F11)
 	let preview = null;
 	let shown = {};
 	let timer = null;
@@ -64,6 +65,19 @@
 		return cell;
 	}
 
+	function ruleReady() {
+		return '' !== rule.type && '' !== rule.value.trim();
+	}
+
+	function rowReady( item ) {
+		return '' !== item.price.trim() || ruleReady();
+	}
+
+	function updatePreviewButton() {
+		$( 'perfsp-preview' ).disabled =
+			! batch.length || ! batch.every( rowReady );
+	}
+
 	function renderBatch() {
 		const table = $( 'perfsp-batch' );
 		const body = table.querySelector( 'tbody' );
@@ -74,10 +88,12 @@
 				value: item.price,
 				className: 'small-text',
 				inputMode: 'decimal',
+				placeholder: rule.type ? text.fromRule : '',
 			} );
 			input.setAttribute( 'aria-label', item.name );
 			input.addEventListener( 'input', () => {
 				item.price = input.value;
+				updatePreviewButton();
 			} );
 			body.appendChild(
 				el( 'tr', {}, [
@@ -99,7 +115,7 @@
 			);
 		} );
 		table.hidden = ! batch.length;
-		$( 'perfsp-preview' ).disabled = ! batch.length;
+		updatePreviewButton();
 	}
 
 	function renderResults( products ) {
@@ -171,13 +187,22 @@
 			.catch( ( error ) => fail( error, search ) );
 	}
 
+	// A typed price wins over the batch rule for its own row (the hand edit SPEC F11 asks for).
+	function itemPayload( item ) {
+		const price = item.price.trim();
+		if ( price ) {
+			return { product_id: item.id, new_price: price };
+		}
+		return {
+			product_id: item.id,
+			rule: { type: rule.type, value: rule.value.trim() },
+		};
+	}
+
 	function payload( extra ) {
 		return Object.assign(
 			{
-				items: batch.map( ( item ) => ( {
-					product_id: item.id,
-					new_price: item.price.trim(),
-				} ) ),
+				items: batch.map( itemPayload ),
 				date: $( 'perfsp-date' ).value,
 				time: $( 'perfsp-time' ).value,
 			},
@@ -205,6 +230,13 @@
 			row.warnings.forEach( ( message ) =>
 				notes.appendChild( el( 'div', { textContent: message } ) )
 			);
+			if ( row.rule ) {
+				const note = ( text.rules[ row.rule.type ] || '' ).replace(
+					'%s',
+					row.rule.value
+				);
+				notes.appendChild( el( 'div', { textContent: note } ) );
+			}
 			if ( row.changed ) {
 				notes.appendChild(
 					el( 'strong', { textContent: text.changed } )
@@ -275,7 +307,7 @@
 	}
 
 	function doPreview() {
-		if ( batch.some( ( item ) => '' === item.price.trim() ) ) {
+		if ( ! batch.every( rowReady ) ) {
 			show( text.needPrice, 'error' );
 			return;
 		}
@@ -355,6 +387,15 @@
 	$( 'perfsp-search' ).addEventListener( 'input', () => {
 		clearTimeout( timer );
 		timer = setTimeout( search, 300 );
+	} );
+	$( 'perfsp-rule-type' ).addEventListener( 'change', ( event ) => {
+		rule.type = event.target.value;
+		$( 'perfsp-rule-value-wrap' ).hidden = ! rule.type;
+		renderBatch();
+	} );
+	$( 'perfsp-rule-value' ).addEventListener( 'input', ( event ) => {
+		rule.value = event.target.value;
+		updatePreviewButton();
 	} );
 	$( 'perfsp-preview' ).addEventListener( 'click', doPreview );
 	renderBatch();

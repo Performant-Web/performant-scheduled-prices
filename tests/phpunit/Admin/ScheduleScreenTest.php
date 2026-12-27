@@ -8,6 +8,7 @@
 namespace Performant\ScheduledPrices\Tests\Admin;
 
 use Performant\ScheduledPrices\Admin\ListScreen;
+use Performant\ScheduledPrices\Admin\ScheduleScreen;
 use Performant\ScheduledPrices\Tests\Lab\Products;
 use WP_UnitTestCase;
 
@@ -40,6 +41,32 @@ class ScheduleScreenTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( 'Store time (America/Toronto)', $html );
 		$this->assertStringContainsString( 'id="perfsp-search"', $html );
+	}
+
+	public function test_the_rule_select_offers_five_choices_with_labels() {
+		$_GET = array( 'view' => 'schedule' );
+		ob_start();
+		ListScreen::render();
+		$html = (string) ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '/<select id="perfsp-rule-type"[^>]*>/', $html );
+		$this->assertMatchesRegularExpression( '/<label for="perfsp-rule-type"[^>]*>/', $html );
+		preg_match( '/<select id="perfsp-rule-type".*?<\/select>/s', $html, $select );
+		$this->assertSame( 5, substr_count( $select[0] ?? '', '<option' ) );
+		foreach ( array( 'raise_percent', 'lower_percent', 'raise_amount', 'lower_amount' ) as $type ) {
+			$this->assertStringContainsString( 'value="' . $type . '"', $select[0] ?? '' );
+		}
+		$this->assertStringContainsString( 'id="perfsp-rule-value"', $html );
+		$this->assertMatchesRegularExpression( '/<label for="perfsp-rule-value"[^>]*>By<\/label>/', $html );
+	}
+
+	public function test_the_script_gets_the_rule_labels() {
+		ScheduleScreen::enqueue();
+		$inline = implode( "\n", (array) wp_scripts()->get_data( 'perfsp-schedule-screen', 'before' ) );
+		$this->assertStringContainsString( 'Raise by %s %', $inline );
+		$this->assertStringContainsString( 'Lower by %s %', $inline );
+		$this->assertStringContainsString( 'Raise by %s', $inline );
+		$this->assertStringContainsString( 'Lower by %s', $inline );
 	}
 
 	public function test_the_script_loads_on_the_schedule_view_only() {
