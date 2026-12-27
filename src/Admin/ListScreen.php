@@ -324,7 +324,7 @@ final class ListScreen {
 		}
 		return '<tr data-id="' . (int) $row['id'] . '">'
 			. '<td>' . self::product( $row ) . '</td>'
-			. '<td>' . esc_html( $row['old_price'] . ' → ' . $row['new_price'] ) . '</td>'
+			. '<td><span dir="ltr">' . esc_html( $row['old_price'] . ' → ' . $row['new_price'] ) . '</span></td>'
 			. '<td>' . esc_html( $row['when'] ) . '</td>'
 			. '<td data-col="status">' . $status . '</td>'
 			. '<td data-col="actions">' . ( $row['can_cancel'] ? self::button( 'cancel', (int) $row['id'], __( 'Cancel', 'performant-scheduled-prices-for-woocommerce' ), '' ) : '' ) . '</td></tr>';
