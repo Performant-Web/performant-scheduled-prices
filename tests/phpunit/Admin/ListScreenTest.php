@@ -58,6 +58,16 @@ class ListScreenTest extends WP_UnitTestCase {
 		ListScreen::render();
 	}
 
+	/**
+	 * In a right-to-left admin the bidi algorithm would show "old → new" backwards around the arrow unless the
+	 * cell is isolated as left-to-right (admin-visual spec, right-to-left).
+	 */
+	public function test_the_price_arrow_stays_left_to_right_in_a_right_to_left_admin() {
+		ChangeTable::insert( $this->change() );
+		$html = $this->render( array() );
+		$this->assertStringContainsString( '<span dir="ltr">10.00 → 12.00</span>', $html );
+	}
+
 	public function test_each_tab_links_to_its_export_when_it_has_rows_and_disables_it_when_empty() {
 		ChangeTable::insert( $this->change() );
 		$html = $this->render( array() );
