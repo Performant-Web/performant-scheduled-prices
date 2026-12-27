@@ -43,6 +43,16 @@ class ScheduleScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="perfsp-search"', $html );
 	}
 
+	public function test_the_term_search_field_and_its_label_render() {
+		$_GET = array( 'view' => 'schedule' );
+		ob_start();
+		ListScreen::render();
+		$html = (string) ob_get_clean();
+		$this->assertMatchesRegularExpression( '/<label for="perfsp-term-search"[^>]*>Or choose a category or tag<\/label>/', $html );
+		$this->assertStringContainsString( 'id="perfsp-term-search"', $html );
+		$this->assertStringContainsString( 'id="perfsp-term-clear"', $html );
+	}
+
 	public function test_the_rule_select_offers_five_choices_with_labels() {
 		$_GET = array( 'view' => 'schedule' );
 		ob_start();

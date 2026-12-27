@@ -60,6 +60,7 @@ final class ScheduleScreen {
 		echo '<p><label for="perfsp-search">' . esc_html__( 'Find products by name or SKU', 'performant-scheduled-prices-for-woocommerce' ) . '</label><br>';
 		echo '<input type="search" id="perfsp-search" class="regular-text" autocomplete="off"></p>';
 		echo '<div id="perfsp-results"></div>';
+		self::render_term_controls();
 		self::render_rule_controls();
 		echo '<table class="wp-list-table widefat fixed striped" id="perfsp-batch" hidden><thead><tr>';
 		foreach ( array( __( 'Product', 'performant-scheduled-prices-for-woocommerce' ), __( 'Current price', 'performant-scheduled-prices-for-woocommerce' ), __( 'New price', 'performant-scheduled-prices-for-woocommerce' ), '' ) as $head ) {
@@ -76,6 +77,19 @@ final class ScheduleScreen {
 		echo '</div>';
 		echo '<div id="perfsp-preview-panel" hidden></div>';
 		echo '</div>';
+	}
+
+	/**
+	 * The category and tag search, the chosen term and the one price a term takes (F12).
+	 */
+	private static function render_term_controls(): void {
+		echo '<p><label for="perfsp-term-search">' . esc_html__( 'Or choose a category or tag', 'performant-scheduled-prices-for-woocommerce' ) . '</label><br>';
+		echo '<input type="search" id="perfsp-term-search" class="regular-text" autocomplete="off"></p>';
+		echo '<div id="perfsp-term-results"></div>';
+		echo '<div id="perfsp-term-chosen" hidden><p><strong id="perfsp-term-name"></strong> ';
+		echo '<button type="button" class="button-link" id="perfsp-term-clear">' . esc_html__( 'Clear', 'performant-scheduled-prices-for-woocommerce' ) . '</button></p>';
+		echo '<p><label for="perfsp-term-price">' . esc_html__( 'One new price for every product', 'performant-scheduled-prices-for-woocommerce' ) . '</label> ';
+		echo '<input type="text" id="perfsp-term-price" class="small-text" inputmode="decimal" autocomplete="off"></p></div>';
 	}
 
 	/**
@@ -135,6 +149,19 @@ final class ScheduleScreen {
 	 */
 	private static function strings(): array {
 		return array(
+			'termKinds' => array(
+				'product_cat' => __( 'category', 'performant-scheduled-prices-for-woocommerce' ),
+				'product_tag' => __( 'tag', 'performant-scheduled-prices-for-woocommerce' ),
+			),
+			/* translators: 1: term name, 2: category or tag, 3: number of products. */
+			'termLine'  => __( '%1$s (%2$s, %3$s products)', 'performant-scheduled-prices-for-woocommerce' ),
+			'noTerms'   => __( 'No categories or tags found.', 'performant-scheduled-prices-for-woocommerce' ),
+			'choose'    => __( 'Choose', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: %s: the left-out counts, such as "1 not published". */
+			'leftOut'   => __( '%1$s left out: %2$s', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: 1: ticked rows, 2: rows that can be ticked. */
+			'ticked'    => __( '%1$s of %2$s ticked', 'performant-scheduled-prices-for-woocommerce' ),
+			'include'   => __( 'Include', 'performant-scheduled-prices-for-woocommerce' ),
 			'fromRule'  => __( 'From the rule', 'performant-scheduled-prices-for-woocommerce' ),
 			'rules'     => array_map( static fn( array $choice ): string => $choice['note'], self::rule_choices() ),
 			'add'       => __( 'Add', 'performant-scheduled-prices-for-woocommerce' ),
