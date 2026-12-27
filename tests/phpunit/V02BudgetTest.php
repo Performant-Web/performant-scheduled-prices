@@ -8,6 +8,7 @@
 namespace Performant\ScheduledPrices\Tests;
 
 use Performant\ScheduledPrices\Lifecycle\Installer;
+use Performant\ScheduledPrices\Store\ChangeTable;
 use Performant\ScheduledPrices\Tests\Lab\Products;
 use Performant\ScheduledPrices\Tests\Support\Dates;
 use WP_REST_Request;
@@ -95,6 +96,13 @@ class V02BudgetTest extends WP_UnitTestCase {
 		$this->assertBudget( $this->queries_beyond_product_reads(), 'a 200-row tag preview' );
 	}
 
+	public function test_the_query_counter_sees_one_known_query_made_by_our_code() {
+		global $wpdb;
+		$wpdb->queries = array();
+		ChangeTable::count_by_status();
+		$this->assertSame( 1, $this->queries_beyond_product_reads() );
+	}
+
 	public function test_a_200_row_category_preview_is_timed_for_spec_15_item_12() {
 		$ids = Products::batch( 200 );
 		$cat = $this->attach_to( $ids, 'product_cat' );
@@ -161,6 +169,8 @@ class V02BudgetTest extends WP_UnitTestCase {
 	 */
 	private function assertBudget( int $queries, string $what ): void {
 		fwrite( STDERR, sprintf( "\nV02 queries: %s ran %d beyond the product reads\n", $what, $queries ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		// A preview always reads our settings or table; zero means the counter saw nothing and the budget check would pass vacuously.
+		$this->assertGreaterThanOrEqual( 1, $queries, sprintf( 'The counter saw no queries for %s; it cannot be checking the budget.', $what ) );
 		$this->assertLessThanOrEqual(
 			self::QUERY_BUDGET,
 			$queries,
