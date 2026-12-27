@@ -60,6 +60,7 @@ final class ScheduleScreen {
 		echo '<p><label for="perfsp-search">' . esc_html__( 'Find products by name or SKU', 'performant-scheduled-prices-for-woocommerce' ) . '</label><br>';
 		echo '<input type="search" id="perfsp-search" class="regular-text" autocomplete="off"></p>';
 		echo '<div id="perfsp-results"></div>';
+		self::render_rule_controls();
 		echo '<table class="wp-list-table widefat fixed striped" id="perfsp-batch" hidden><thead><tr>';
 		foreach ( array( __( 'Product', 'performant-scheduled-prices-for-woocommerce' ), __( 'Current price', 'performant-scheduled-prices-for-woocommerce' ), __( 'New price', 'performant-scheduled-prices-for-woocommerce' ), '' ) as $head ) {
 			echo '<th scope="col">' . esc_html( $head ) . '</th>';
@@ -78,12 +79,64 @@ final class ScheduleScreen {
 	}
 
 	/**
+	 * The rule choices: the select's label and the note the preview shows for a row (F11).
+	 *
+	 * @return array<string, array{label: string, note: string}>
+	 */
+	private static function rule_choices(): array {
+		return array(
+			''              => array(
+				'label' => __( 'Type each price', 'performant-scheduled-prices-for-woocommerce' ),
+				'note'  => '',
+			),
+			'raise_percent' => array(
+				'label' => __( 'Raise by %', 'performant-scheduled-prices-for-woocommerce' ),
+				/* translators: %s: the percentage the owner typed, such as 10. */
+				'note'  => __( 'Raise by %s %', 'performant-scheduled-prices-for-woocommerce' ),
+			),
+			'lower_percent' => array(
+				'label' => __( 'Lower by %', 'performant-scheduled-prices-for-woocommerce' ),
+				/* translators: %s: the percentage the owner typed, such as 10. */
+				'note'  => __( 'Lower by %s %', 'performant-scheduled-prices-for-woocommerce' ),
+			),
+			'raise_amount'  => array(
+				'label' => __( 'Raise by amount', 'performant-scheduled-prices-for-woocommerce' ),
+				/* translators: %s: the amount the owner typed, such as 2.50. */
+				'note'  => __( 'Raise by %s', 'performant-scheduled-prices-for-woocommerce' ),
+			),
+			'lower_amount'  => array(
+				'label' => __( 'Lower by amount', 'performant-scheduled-prices-for-woocommerce' ),
+				/* translators: %s: the amount the owner typed, such as 2.50. */
+				'note'  => __( 'Lower by %s', 'performant-scheduled-prices-for-woocommerce' ),
+			),
+		);
+	}
+
+	/**
+	 * The "New prices" fieldset: one rule for the whole batch; rows left empty take it (F11).
+	 */
+	private static function render_rule_controls(): void {
+		echo '<fieldset id="perfsp-rules"><legend>' . esc_html__( 'New prices', 'performant-scheduled-prices-for-woocommerce' ) . '</legend>';
+		echo '<label for="perfsp-rule-type">' . esc_html__( 'Rule', 'performant-scheduled-prices-for-woocommerce' ) . '</label> ';
+		echo '<select id="perfsp-rule-type">';
+		foreach ( self::rule_choices() as $type => $choice ) {
+			echo '<option value="' . esc_attr( $type ) . '">' . esc_html( $choice['label'] ) . '</option>';
+		}
+		echo '</select> ';
+		echo '<span id="perfsp-rule-value-wrap" hidden><label for="perfsp-rule-value">' . esc_html__( 'By', 'performant-scheduled-prices-for-woocommerce' ) . '</label> ';
+		echo '<input type="text" id="perfsp-rule-value" class="small-text" inputmode="decimal" autocomplete="off"></span>';
+		echo '</fieldset>';
+	}
+
+	/**
 	 * The words the script shows.
 	 *
-	 * @return array<string, string>
+	 * @return array<string, mixed>
 	 */
 	private static function strings(): array {
 		return array(
+			'fromRule'  => __( 'From the rule', 'performant-scheduled-prices-for-woocommerce' ),
+			'rules'     => array_map( static fn( array $choice ): string => $choice['note'], self::rule_choices() ),
 			'add'       => __( 'Add', 'performant-scheduled-prices-for-woocommerce' ),
 			'remove'    => __( 'Remove', 'performant-scheduled-prices-for-woocommerce' ),
 			'waiting'   => __( 'Has a change waiting. A new one must come after it.', 'performant-scheduled-prices-for-woocommerce' ),
