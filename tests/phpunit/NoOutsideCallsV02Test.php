@@ -10,6 +10,7 @@ namespace Performant\ScheduledPrices\Tests;
 use Performant\ScheduledPrices\Csv\Exporter;
 use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Tests\Lab\Products;
+use Performant\ScheduledPrices\Tests\Support\Dates;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -76,7 +77,7 @@ class NoOutsideCallsV02Test extends WP_UnitTestCase {
 			$items[] = array(
 				'product_id' => $row['product_id'],
 				'new_price'  => $row['new_price'],
-				'date'       => '2027-01-03',
+				'date'       => Dates::date( 30 ),
 				'time'       => '09:00',
 			);
 		}
@@ -88,7 +89,7 @@ class NoOutsideCallsV02Test extends WP_UnitTestCase {
 			'/batches',
 			array(
 				'items'    => $items,
-				'date'     => '2027-01-03',
+				'date'     => Dates::date( 30 ),
 				'time'     => '09:00',
 				'batch_id' => $preview['batch_id'],
 				'token'    => $preview['token'],
@@ -123,7 +124,7 @@ class NoOutsideCallsV02Test extends WP_UnitTestCase {
 		$req->set_header( 'content-type', 'multipart/form-data; boundary=x' );
 		$req->set_body_params(
 			array(
-				'date' => '2027-01-03',
+				'date' => Dates::date( 30 ),
 				'time' => '09:00',
 			)
 		);

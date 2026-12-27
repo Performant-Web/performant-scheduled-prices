@@ -9,6 +9,7 @@ namespace Performant\ScheduledPrices\Tests;
 
 use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Tests\Lab\Products;
+use Performant\ScheduledPrices\Tests\Support\Dates;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -16,6 +17,21 @@ use WP_UnitTestCase;
  * Covers the v0.2 rows of SPEC §10 (preview budget, timings for SPEC §15 item 12).
  */
 class V02BudgetTest extends WP_UnitTestCase {
+
+	/**
+	 * Counter for unique term names.
+	 *
+	 * @var int
+	 */
+	private static $campaigns = 0;
+
+	/**
+	 * A number no earlier term in this run used.
+	 */
+	private static function next_name(): int {
+		++self::$campaigns;
+		return self::$campaigns;
+	}
 
 	/**
 	 * Most queries our code may run beyond the product reads, for one preview.
@@ -188,7 +204,7 @@ class V02BudgetTest extends WP_UnitTestCase {
 	 * @return int Term id.
 	 */
 	private function attach_to( array $ids, string $taxonomy ): int {
-		$term = (int) wp_insert_term( 'V02 budget ' . wp_generate_password( 6, false ), $taxonomy )['term_id'];
+		$term = (int) wp_insert_term( 'V02 budget ' . self::next_name(), $taxonomy )['term_id'];
 		foreach ( $ids as $id ) {
 			wp_set_object_terms( $id, array( $term ), $taxonomy, true );
 		}
@@ -196,7 +212,7 @@ class V02BudgetTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The body of a term preview at 12.00, dated 2027-01-03 09:00.
+	 * The body of a term preview at 12.00, dated 30 days ahead, 09:00.
 	 *
 	 * @param string $taxonomy Taxonomy.
 	 * @param int    $term     Term id.
@@ -209,7 +225,7 @@ class V02BudgetTest extends WP_UnitTestCase {
 				'id'       => $term,
 			),
 			'new_price' => '12.00',
-			'date'      => '2027-01-03',
+			'date'      => Dates::date( 30 ),
 			'time'      => '09:00',
 		);
 	}
@@ -242,7 +258,7 @@ class V02BudgetTest extends WP_UnitTestCase {
 		$req->set_header( 'content-type', 'multipart/form-data; boundary=x' );
 		$req->set_body_params(
 			array(
-				'date' => '2027-01-03',
+				'date' => Dates::date( 30 ),
 				'time' => '09:00',
 			)
 		);
