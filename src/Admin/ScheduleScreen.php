@@ -61,6 +61,7 @@ final class ScheduleScreen {
 		echo '<input type="search" id="perfsp-search" class="regular-text" autocomplete="off"></p>';
 		echo '<div id="perfsp-results"></div>';
 		self::render_term_controls();
+		self::render_import_controls();
 		self::render_rule_controls();
 		echo '<table class="wp-list-table widefat fixed striped" id="perfsp-batch" hidden><thead><tr>';
 		foreach ( array( __( 'Product', 'performant-scheduled-prices-for-woocommerce' ), __( 'Current price', 'performant-scheduled-prices-for-woocommerce' ), __( 'New price', 'performant-scheduled-prices-for-woocommerce' ), '' ) as $head ) {
@@ -90,6 +91,17 @@ final class ScheduleScreen {
 		echo '<button type="button" class="button-link" id="perfsp-term-clear">' . esc_html__( 'Clear', 'performant-scheduled-prices-for-woocommerce' ) . '</button></p>';
 		echo '<p><label for="perfsp-term-price">' . esc_html__( 'One new price for every product', 'performant-scheduled-prices-for-woocommerce' ) . '</label> ';
 		echo '<input type="text" id="perfsp-term-price" class="small-text" inputmode="decimal" autocomplete="off"></p></div>';
+	}
+
+	/**
+	 * The file input for a CSV import and the line shown once a file is chosen (F13).
+	 */
+	private static function render_import_controls(): void {
+		echo '<p><label for="perfsp-import-file">' . esc_html__( 'Or import a CSV file', 'performant-scheduled-prices-for-woocommerce' ) . '</label><br>';
+		echo '<input type="file" id="perfsp-import-file" accept=".csv,text/csv" aria-describedby="perfsp-import-help"><br>';
+		echo '<span class="description" id="perfsp-import-help">' . esc_html__( 'Columns: product (an id or a SKU), new_price, and run_at (YYYY-MM-DD HH:MM, store time) if a row has its own time. Up to 200 rows and 1 MB.', 'performant-scheduled-prices-for-woocommerce' ) . '</span></p>';
+		echo '<p id="perfsp-import-chosen" hidden><span id="perfsp-import-name"></span> ';
+		echo '<button type="button" class="button-link" id="perfsp-import-clear">' . esc_html__( 'Clear', 'performant-scheduled-prices-for-woocommerce' ) . '</button></p>';
 	}
 
 	/**
@@ -164,6 +176,12 @@ final class ScheduleScreen {
 			'include'   => __( 'Include', 'performant-scheduled-prices-for-woocommerce' ),
 			'fromRule'  => __( 'From the rule', 'performant-scheduled-prices-for-woocommerce' ),
 			'rules'     => array_map( static fn( array $choice ): string => $choice['note'], self::rule_choices() ),
+			/* translators: %s: the name of the chosen file. */
+			'fileName'  => __( '%s, read when you press Preview', 'performant-scheduled-prices-for-woocommerce' ),
+			'when'      => __( 'When', 'performant-scheduled-prices-for-woocommerce' ),
+			'skipped'   => __( 'Not imported:', 'performant-scheduled-prices-for-woocommerce' ),
+			/* translators: 1: line number in the file, 2: the product as written there, 3: the reason. */
+			'skipLine'  => __( 'Line %1$s, %2$s: %3$s', 'performant-scheduled-prices-for-woocommerce' ),
 			'add'       => __( 'Add', 'performant-scheduled-prices-for-woocommerce' ),
 			'remove'    => __( 'Remove', 'performant-scheduled-prices-for-woocommerce' ),
 			'waiting'   => __( 'Has a change waiting. A new one must come after it.', 'performant-scheduled-prices-for-woocommerce' ),

@@ -53,6 +53,25 @@ class ScheduleScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="perfsp-term-clear"', $html );
 	}
 
+	public function test_the_file_input_renders_with_label_accept_and_help() {
+		$_GET = array( 'view' => 'schedule' );
+		ob_start();
+		ListScreen::render();
+		$html = (string) ob_get_clean();
+		$this->assertMatchesRegularExpression( '/<label for="perfsp-import-file"[^>]*>Or import a CSV file<\/label>/', $html );
+		$this->assertMatchesRegularExpression( '/<input type="file" id="perfsp-import-file" accept="\.csv,text\/csv"/', $html );
+		$this->assertStringContainsString( 'Columns: product (an id or a SKU), new_price, and run_at (YYYY-MM-DD HH:MM, store time) if a row has its own time. Up to 200 rows and 1 MB.', $html );
+		$this->assertStringContainsString( 'id="perfsp-import-clear"', $html );
+	}
+
+	public function test_the_script_gets_the_import_messages() {
+		ScheduleScreen::enqueue();
+		$inline = implode( "\n", (array) wp_scripts()->get_data( 'perfsp-schedule-screen', 'before' ) );
+		$this->assertStringContainsString( '%s, read when you press Preview', $inline );
+		$this->assertStringContainsString( 'Not imported:', $inline );
+		$this->assertStringContainsString( 'Line %1$s, %2$s: %3$s', $inline );
+	}
+
 	public function test_the_rule_select_offers_five_choices_with_labels() {
 		$_GET = array( 'view' => 'schedule' );
 		ob_start();

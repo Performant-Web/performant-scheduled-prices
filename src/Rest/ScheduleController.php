@@ -200,6 +200,13 @@ final class ScheduleController {
 		}
 		if ( null !== $refused ) {
 			$preview['refused'] = $refused;
+			// The script sends a row's own store time back to Confirm; rows keep the order of the items.
+			foreach ( array_values( $items ) as $i => $item ) {
+				if ( isset( $item['date'], $preview['rows'][ $i ] ) ) {
+					$preview['rows'][ $i ]['date'] = (string) $item['date'];
+					$preview['rows'][ $i ]['time'] = (string) ( $item['time'] ?? '' );
+				}
+			}
 		}
 		return new WP_REST_Response( $preview, 200 );
 	}

@@ -11,6 +11,7 @@
 	const rule = { type: '', value: '' }; // one rule for the batch; a row with no price takes it (F11)
 	let term = null; // { taxonomy, id, name }: a category or tag stands in for the batch (F12)
 	let ticked = {}; // product id => whether the owner left the row ticked in a term preview
+	let file = null; // a chosen CSV file (F13); it stands in for the batch and is sent again on each Preview
 	let preview = null;
 	let shown = {};
 	let timer = null;
@@ -82,6 +83,10 @@
 	}
 
 	function updatePreviewButton() {
+		if ( file ) {
+			$( 'perfsp-preview' ).disabled = false;
+			return;
+		}
 		$( 'perfsp-preview' ).disabled = term
 			? ! termReady()
 			: ! batch.length || ! batch.every( rowReady );
@@ -123,7 +128,7 @@
 				] )
 			);
 		} );
-		table.hidden = ! batch.length || !! term;
+		table.hidden = ! batch.length || !! term || !! file;
 		updatePreviewButton();
 	}
 
@@ -295,6 +300,36 @@
 		return el( 'td', {}, [ box ] );
 	}
 
+	// Rows of an import can have their own time; a batch with one time shows no "When" cell.
+	function hasOwnTimes( data ) {
+		const times = data.rows
+			.filter( ( row ) => ! row.errors.length )
+			.map( ( row ) => row.run_at_gmt );
+		return times.some( ( at ) => at !== times[ 0 ] );
+	}
+
+	function refusedList( data ) {
+		const list = data.refused || [];
+		if ( ! list.length ) {
+			return null;
+		}
+		return el( 'div', { id: 'perfsp-refused' }, [
+			el( 'p', { textContent: text.skipped } ),
+			el(
+				'ul',
+				{},
+				list.map( ( entry ) =>
+					el( 'li', {
+						textContent: text.skipLine
+							.replace( '%1$s', entry.line )
+							.replace( '%2$s', entry.product )
+							.replace( '%3$s', entry.reason ),
+					} )
+				)
+			),
+		] );
+	}
+
 	function renderPreview( data ) {
 		preview = data;
 		const panel = $( 'perfsp-preview-panel' );
@@ -313,6 +348,7 @@
 			panel.appendChild( el( 'p', { id: 'perfsp-count' } ) );
 		}
 		const body = el( 'tbody' );
+		const showWhen = hasOwnTimes( data );
 		data.rows.forEach( ( row ) => {
 			const notes = el( 'td' );
 			row.errors.forEach( ( message ) =>
@@ -345,18 +381,27 @@
 				} ),
 				notes,
 			];
+			if ( showWhen ) {
+				cells.splice( 2, 0, el( 'td', { textContent: row.when } ) );
+			}
 			body.appendChild(
 				el( 'tr', {}, term ? [ tickCell( row ), ...cells ] : cells )
 			);
 		} );
+		const heads = [ text.product, text.oldNew, text.notes ];
+		if ( showWhen ) {
+			heads.splice( 2, 0, text.when );
+		}
+		if ( term ) {
+			heads.unshift( text.include );
+		}
 		const head = el( 'thead', {}, [
 			el(
 				'tr',
 				{},
-				( term
-					? [ text.include, text.product, text.oldNew, text.notes ]
-					: [ text.product, text.oldNew, text.notes ]
-				).map( ( t ) => el( 'th', { scope: 'col', textContent: t } ) )
+				heads.map( ( t ) =>
+					el( 'th', { scope: 'col', textContent: t } )
+				)
 			),
 		] );
 		panel.appendChild(
@@ -365,6 +410,10 @@
 				body,
 			] )
 		);
+		const refused = refusedList( data );
+		if ( refused ) {
+			panel.appendChild( refused );
+		}
 		panel.appendChild(
 			el( 'p', {}, [
 				el( 'button', {
@@ -402,12 +451,18 @@
 	function showPreview( data ) {
 		shown = {};
 		data.rows.forEach( ( row ) => {
-			shown[ row.product_id ] = row.old_price;
+			if ( ! ( row.product_id in shown ) ) {
+				shown[ row.product_id ] = row.old_price;
+			}
 		} );
 		renderPreview( data );
 	}
 
 	function doPreview() {
+		if ( file ) {
+			previewFile();
+			return;
+		}
 		if ( term ? ! termReady() : ! batch.every( rowReady ) ) {
 			show( text.needPrice, 'error' );
 			return;
@@ -424,6 +479,39 @@
 		} )
 			.then( showPreview )
 			.catch( ( error ) => fail( error, doPreview ) );
+	}
+
+	// The file goes up as multipart on each Preview; the server reads it in place and keeps nothing.
+	function previewFile() {
+		if ( ! $( 'perfsp-date' ).value || ! $( 'perfsp-time' ).value ) {
+			show( text.needWhen, 'error' );
+			return;
+		}
+		show( '' );
+		const form = new window.FormData();
+		form.append( 'file', file );
+		form.append( 'date', $( 'perfsp-date' ).value );
+		form.append( 'time', $( 'perfsp-time' ).value );
+		apiFetch( { path: base + '/preview', method: 'POST', body: form } )
+			.then( showPreview )
+			.catch( ( error ) => fail( error, previewFile ) );
+	}
+
+	// The previewed rows go back as explicit items; a row with its own time carries it.
+	function fileItems() {
+		return preview.rows
+			.filter( ( row ) => ! row.errors.length )
+			.map( ( row ) => {
+				const item = {
+					product_id: row.product_id,
+					new_price: row.new_price,
+				};
+				if ( row.date ) {
+					item.date = row.date;
+					item.time = row.time;
+				}
+				return item;
+			} );
 	}
 
 	function done( data ) {
@@ -495,6 +583,10 @@
 
 	function confirm() {
 		$( 'perfsp-confirm' ).disabled = true;
+		if ( file ) {
+			sendConfirm( preview.token, fileItems() );
+			return;
+		}
 		if ( ! term ) {
 			sendConfirm( preview.token, batch.map( itemPayload ) );
 			return;
@@ -575,6 +667,26 @@
 			.then( renderTerms )
 			.catch( ( error ) => fail( error, searchTerms ) );
 	}
+
+	function setFile( chosen ) {
+		file = chosen;
+		$( 'perfsp-import-chosen' ).hidden = ! file;
+		$( 'perfsp-import-name' ).textContent = file
+			? text.fileName.replace( '%s', file.name )
+			: '';
+		$( 'perfsp-rules' ).hidden = !! file;
+		if ( ! file ) {
+			$( 'perfsp-import-file' ).value = '';
+		}
+		renderBatch();
+	}
+
+	$( 'perfsp-import-file' ).addEventListener( 'change', ( event ) =>
+		setFile( event.target.files[ 0 ] || null )
+	);
+	$( 'perfsp-import-clear' ).addEventListener( 'click', () =>
+		setFile( null )
+	);
 
 	let termTimer = null;
 	$( 'perfsp-term-search' ).addEventListener( 'input', () => {
