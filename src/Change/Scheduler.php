@@ -155,10 +155,10 @@ class Scheduler {
 		if ( $changed ) {
 			return $marked;
 		}
-		// A row that now has a waiting change but was valid when the token was made.
+		// A row that now fails (a chain step landed after the preview) but was valid when the token was made.
 		$late = array();
 		foreach ( $marked['rows'] as $i => $row ) {
-			if ( isset( $shown[ $row['product_id'] ] ) && in_array( Validator::waiting_message(), $row['errors'], true ) ) {
+			if ( isset( $shown[ $row['product_id'] ] ) && $row['errors'] ) {
 				$late[] = $i;
 			}
 		}

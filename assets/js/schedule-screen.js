@@ -128,8 +128,11 @@
 					' ',
 			} );
 			if ( product.waiting ) {
-				li.appendChild( el( 'em', { textContent: text.waiting } ) );
-			} else if ( ! added ) {
+				li.appendChild(
+					el( 'em', { textContent: text.waiting + ' ' } )
+				);
+			}
+			if ( ! added ) {
 				li.appendChild(
 					el( 'button', {
 						type: 'button',

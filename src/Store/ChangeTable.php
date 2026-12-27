@@ -120,7 +120,7 @@ final class ChangeTable {
 	}
 
 	/**
-	 * The pending or applying rows of up to 200 products, in one query.
+	 * The pending or applying row due last for each of up to 200 products, in one query.
 	 *
 	 * @param int[] $product_ids Product or variation ids.
 	 * @return array<int, array<string, mixed>> Keyed by product id.
@@ -130,7 +130,7 @@ final class ChangeTable {
 		if ( ! $ids ) {
 			return array();
 		}
-		$where = 'WHERE product_id IN (' . self::placeholders( count( $ids ), '%d' ) . ') AND status IN (%s, %s) ORDER BY id ASC';
+		$where = 'WHERE product_id IN (' . self::placeholders( count( $ids ), '%d' ) . ') AND status IN (%s, %s) ORDER BY run_at_gmt ASC, id ASC';
 		$keyed = array();
 		foreach ( self::select( $where, array_merge( $ids, self::WAITING ) ) as $row ) {
 			$keyed[ $row['product_id'] ] = $row;
