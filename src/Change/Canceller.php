@@ -36,6 +36,10 @@ final class Canceller {
 		}
 
 		if ( ChangeTable::PENDING === $row['status'] ) {
+			$later = ChangeTable::waiting_for( (int) $row['product_id'] );
+			if ( $later && (string) $later['run_at_gmt'] > (string) $row['run_at_gmt'] ) {
+				return self::chain_later();
+			}
 			return self::cancel_pending( $change_id );
 		}
 
@@ -86,6 +90,17 @@ final class Canceller {
 		return new WP_Error(
 			'perfsp_not_pending',
 			__( 'This change is no longer waiting.', 'performant-scheduled-prices-for-woocommerce' ),
+			array( 'status' => 409 )
+		);
+	}
+
+	/**
+	 * The error for a change that has later waiting changes built on its price (SPEC F10).
+	 */
+	private static function chain_later(): WP_Error {
+		return new WP_Error(
+			'perfsp_chain_later',
+			__( 'Cancel the later changes first.', 'performant-scheduled-prices-for-woocommerce' ),
 			array( 'status' => 409 )
 		);
 	}

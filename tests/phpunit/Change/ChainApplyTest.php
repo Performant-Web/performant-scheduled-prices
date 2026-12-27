@@ -1,0 +1,168 @@
+<?php
+/**
+ * Tests for applying, cancelling and undoing chained changes (F10, apply half).
+ *
+ * @package Performant\ScheduledPrices
+ */
+
+namespace Performant\ScheduledPrices\Tests\Change;
+
+use Performant\ScheduledPrices\Change\Applier;
+use Performant\ScheduledPrices\Change\Canceller;
+use Performant\ScheduledPrices\Change\Scheduler;
+use Performant\ScheduledPrices\Change\Undoer;
+use Performant\ScheduledPrices\Lifecycle\Installer;
+use Performant\ScheduledPrices\Store\ChangeTable;
+use Performant\ScheduledPrices\Tests\Lab\Products;
+use WP_UnitTestCase;
+
+/**
+ * Covers the apply half of F10.
+ */
+class ChainApplyTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		Products::skip_without_woocommerce( $this );
+		if ( ! function_exists( 'as_schedule_single_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not available.' );
+		}
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->drop_table();
+		delete_option( Installer::VERSION_OPTION );
+		Installer::install();
+		as_unschedule_all_actions( Scheduler::HOOK );
+	}
+
+	public function tear_down() {
+		as_unschedule_all_actions( Scheduler::HOOK );
+		$this->drop_table();
+		delete_option( Installer::VERSION_OPTION );
+		parent::tear_down();
+	}
+
+	public function test_both_apply_in_order_and_a_second_run_writes_nothing() {
+		$id  = Products::simple( '10.00' );
+		$ids = $this->chain( $id );
+		$a   = $ids[0];
+		$b   = $ids[1];
+
+		$this->assertSame( 'applied', Applier::run( $a ) );
+		$this->assertSame( 'applied', Applier::run( $b ) );
+		$this->assertSame( '14.00', wc_get_product( $id )->get_regular_price() );
+		$this->assertSame( 'applied', ChangeTable::get( $a )['status'] );
+		$this->assertSame( 'applied', ChangeTable::get( $b )['status'] );
+
+		$this->assertSame( 'not_claimed', Applier::run( $a ) );
+		$this->assertSame( 'not_claimed', Applier::run( $b ) );
+		$this->assertSame( '14.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	public function test_a_hand_edit_skips_the_first_and_so_the_second() {
+		$id      = Products::simple( '10.00' );
+		$ids     = $this->chain( $id );
+		$a       = $ids[0];
+		$b       = $ids[1];
+		$product = wc_get_product( $id );
+		$product->set_regular_price( '11.00' );
+		$product->save();
+
+		$this->assertSame( 'skipped', Applier::run( $a ) );
+		$this->assertSame( 'skipped', Applier::run( $b ) );
+
+		$this->assertStringStartsWith( 'Price was edited', ChangeTable::get( $a )['reason'] );
+		$this->assertSame( 'The change before it did not apply', ChangeTable::get( $b )['reason'] );
+		$this->assertSame( '11.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	public function test_the_second_run_early_goes_back_to_pending_with_a_new_action() {
+		$id  = Products::simple( '10.00' );
+		$ids = $this->chain( $id );
+		$a   = $ids[0];
+		$b   = $ids[1];
+
+		$this->assertSame( 'not_claimed', Applier::run( $b ) );
+		$this->assertSame( 'pending', ChangeTable::get( $b )['status'] );
+		$this->assertTrue( (bool) as_has_scheduled_action( Scheduler::HOOK, array( $b ), Scheduler::GROUP ) );
+		$this->assertSame( '10.00', wc_get_product( $id )->get_regular_price() );
+
+		$this->assertSame( 'applied', Applier::run( $a ) );
+		$this->assertSame( 'applied', Applier::run( $b ) );
+		$this->assertSame( '14.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	public function test_undo_of_the_first_is_refused_after_the_second_applied() {
+		$id  = Products::simple( '10.00' );
+		$ids = $this->chain( $id );
+		$a   = $ids[0];
+		$b   = $ids[1];
+		Applier::run( $a );
+		Applier::run( $b );
+
+		$result = Undoer::undo( $a );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'The price changed since (now 14.00).', $result->get_error_message() );
+		$this->assertSame( '14.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	public function test_a_cancel_in_the_middle_is_refused_until_the_later_ones_are_cancelled() {
+		$id  = Products::simple( '10.00' );
+		$ids = $this->chain( $id, true );
+		$a   = $ids[0];
+		$b   = $ids[1];
+		$c   = $ids[2];
+
+		$refused = Canceller::cancel( $b );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'perfsp_chain_later', $refused->get_error_code() );
+		$this->assertSame( 'Cancel the later changes first.', $refused->get_error_message() );
+		$this->assertSame( 409, $refused->get_error_data()['status'] );
+		$this->assertSame( 'pending', ChangeTable::get( $b )['status'] );
+		$this->assertTrue( (bool) as_has_scheduled_action( Scheduler::HOOK, array( $b ), Scheduler::GROUP ) );
+
+		$this->assertTrue( Canceller::cancel( $c ) );
+		$this->assertTrue( Canceller::cancel( $b ) );
+		$this->assertSame( 'applied', Applier::run( $a ) );
+		$this->assertSame( '12.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	/**
+	 * Two (or three) chained rows 10 → 12 → 14 (→ 16), each with an action.
+	 *
+	 * @param int  $id    Product id.
+	 * @param bool $third Add a third.
+	 * @return int[]
+	 */
+	private function chain( int $id, bool $third = false ): array {
+		$steps = array(
+			array( '10.00', '12.00', '2027-02-01 14:00:00' ),
+			array( '12.00', '14.00', '2027-03-01 14:00:00' ),
+		);
+		if ( $third ) {
+			$steps[] = array( '14.00', '16.00', '2027-04-01 14:00:00' );
+		}
+		$ids = array();
+		foreach ( $steps as $i => $step ) {
+			$row   = ChangeTable::insert(
+				array(
+					'product_id'  => $id,
+					'old_price'   => $step[0],
+					'new_price'   => $step[1],
+					'run_at_gmt'  => $step[2],
+					'created_gmt' => gmdate( 'Y-m-d H:i:s', 1000000 + $i ),
+				)
+			);
+			$ids[] = $row;
+			as_schedule_single_action( strtotime( $step[2] . ' UTC' ), Scheduler::HOOK, array( $row ), Scheduler::GROUP, true );
+		}
+		return $ids;
+	}
+
+	private function drop_table(): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- Test cleanup.
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . esc_sql( Installer::table() ) );
+	}
+}

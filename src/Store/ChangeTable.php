@@ -109,6 +109,18 @@ final class ChangeTable {
 	}
 
 	/**
+	 * The change before this one: same product, latest earlier run time, created no later (F10).
+	 *
+	 * @param array<string, mixed> $row A change row.
+	 * @return array<string, mixed>|null
+	 */
+	public static function previous_for( array $row ): ?array {
+		$tail = 'WHERE product_id = %d AND id <> %d AND run_at_gmt < %s AND created_gmt <= %s ORDER BY run_at_gmt DESC, id DESC LIMIT 1';
+		$rows = self::select( $tail, array( (int) $row['product_id'], (int) $row['id'], (string) $row['run_at_gmt'], (string) $row['created_gmt'] ) );
+		return $rows[0] ?? null;
+	}
+
+	/**
 	 * The pending or applying row of a product or variation.
 	 *
 	 * @param int $product_id Product or variation id.

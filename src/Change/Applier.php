@@ -52,6 +52,15 @@ final class Applier {
 		clean_post_cache( $product_id );
 		$product = wc_get_product( $product_id );
 
+		$before = ChangeTable::previous_for( $row );
+		if ( $before && in_array( $before['status'], ChangeTable::WAITING, true ) ) {
+			return self::put_back( $change_id );
+		}
+
+		if ( $before && in_array( $before['status'], array( ChangeTable::SKIPPED, ChangeTable::CANCELLED ), true ) ) {
+			return self::skip( $change_id, 'The change before it did not apply' );
+		}
+
 		$reason = self::skip_reason( $product, $row );
 		if ( null !== $reason ) {
 			return self::skip( $change_id, $reason );
@@ -68,6 +77,19 @@ final class Applier {
 		ChangeTable::transition( $change_id, ChangeTable::APPLYING, ChangeTable::APPLIED, array( 'applied_old_price' => $current ) );
 		Refresher::refresh( $product, $current, (string) $row['new_price'] );
 		return self::APPLIED;
+	}
+
+	/**
+	 * The change before this one has not run yet: back to pending, and look again in a minute (F10).
+	 *
+	 * @param int $change_id The row id.
+	 */
+	private static function put_back( int $change_id ): string {
+		ChangeTable::transition( $change_id, ChangeTable::APPLYING, ChangeTable::PENDING );
+		if ( function_exists( 'as_schedule_single_action' ) ) {
+			as_schedule_single_action( time() + 60, Scheduler::HOOK, array( $change_id ), Scheduler::GROUP, true );
+		}
+		return self::NOT_CLAIMED;
 	}
 
 	/**
