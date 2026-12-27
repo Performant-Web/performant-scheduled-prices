@@ -112,6 +112,32 @@ class CancellerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $result->get_error_data()['status'] );
 	}
 
+	public function test_cancel_in_the_middle_of_a_chain_is_409_through_the_route_and_403_for_a_subscriber() {
+		$id    = Products::simple( '10.00' );
+		$first = $this->add( $id, '10.00', '12.00' );
+		$later = ChangeTable::insert(
+			array(
+				'product_id' => $id,
+				'old_price'  => '12.00',
+				'new_price'  => '14.00',
+				'run_at_gmt' => '2030-02-01 09:00:00',
+			)
+		);
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core's hook.
+		$manager = self::factory()->user->create( array( 'role' => 'shop_manager' ) );
+		get_userdata( $manager )->add_cap( 'manage_woocommerce' ); // phpcs:ignore WordPress.WP.Capabilities.Unknown
+		wp_set_current_user( $manager );
+		$request  = new \WP_REST_Request( 'POST', '/performant-scheduled-prices/v1/changes/' . $first . '/cancel' );
+		$response = rest_do_request( $request );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'Cancel the later changes first.', $response->get_data()['message'] );
+		$this->assertSame( ChangeTable::PENDING, ChangeTable::get( $first )['status'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$this->assertSame( ChangeTable::PENDING, ChangeTable::get( $later )['status'] );
+	}
+
 	private function time_at( string $gmt ): DateTimeImmutable {
 		return new DateTimeImmutable( $gmt, new DateTimeZone( 'UTC' ) );
 	}
