@@ -23,15 +23,15 @@ Undo, from the log, puts back the old regular price, as long as the applied pric
 
 WooCommerce → Scheduled Prices has two tabs. Pending lists the changes waiting to apply, in due-time order, with Cancel for each. Log has one row per change: the old and new price, when it was due and when it ran, who scheduled it and the outcome. Settled log rows are removed after the number of days you set on the Log tab (365 by default). Pending changes are never removed.
 
+Several changes can be scheduled for one product, each later than the one before it. Raise or lower a price by a percentage or an amount, shown as old → new before anything is saved. Pick a whole category or tag, up to 200 rows. Import a CSV file into the same preview, or export the Pending list or the Log as CSV.
+
 What it does not do:
 
 * It does not touch sale prices or schedule sales. WooCommerce runs those.
 * It changes only the regular price. It does not change a product's type, stock, title or any other field.
-* It has no percentage or rule-based changes. You enter each new price.
-* It has no CSV import and no batches by category or tag.
+* It does not apply a change that is not later than the one before it for the same product.
 * It sends no email when a change is applied.
 * It does not keep an EU Omnibus price history.
-* It holds one pending change per product or variation.
 
 == Frequently Asked Questions ==
 
@@ -71,6 +71,18 @@ The date and time you chose, in your store's time zone, is now or in the past. C
 
 You pressed Undo, but the regular price is no longer the price the plugin applied. Undo is refused and nothing is written. Leave the price as it is, or edit it in WooCommerce if you want a different one.
 
+= Can I schedule several price changes for one product? =
+
+Yes. Each later change must be due after the one before it. A later change is skipped if the one before it did not apply, and the Log says "The change before it did not apply". To cancel a change in the middle of a chain, cancel the later ones first.
+
+= What does the CSV import read? =
+
+The file needs the columns `product` and `new_price`, and may have `run_at`. `product` is a product or variation id or a SKU. `new_price` is the new regular price. `run_at` is the due time as `YYYY-MM-DD HH:MM`, in your store's time zone, and may be left blank. Columns can be separated by commas or semicolons. A file can be up to 1 MB and up to 200 rows. The file is read once, to build the preview, and is not kept.
+
+= What is in the CSV export? =
+
+The Pending export has the columns `product_id`, `product`, `old_price`, `new_price`, `run_at`, `run_at_utc` and `status`. The Log export adds `ran_at`, `ran_at_utc` and `reason`. The export never includes who scheduled a change. A cell that starts with `=`, `+`, `-` or `@` gets a leading `'`, so a spreadsheet shows it as text and does not run it as a formula.
+
 = Overdue: runs on the next scheduler tick. =
 
 The change is due, but the scheduler has not run since then. It applies on the next run. WP-Cron runs when someone visits the site, so a quiet site can run late. A server cron job that runs WP-Cron keeps changes on time. Check that one of these runs.
@@ -88,6 +100,14 @@ The scheduler comes with WooCommerce, and the plugin cannot save a change withou
 Another save of a schedule is running at the same time, so this one was not saved. Wait a moment, then press Confirm again.
 
 == Changelog ==
+
+= 0.2.0 =
+* In development.
+* Several price changes for one product, each due later than the one before; a later change is skipped if the one before it did not apply.
+* Schedule screen: change prices by a percentage or an amount, shown as old → new in the preview.
+* Schedule screen: choose a whole category or tag, up to 200 rows, and untick any row before confirming.
+* CSV import into the same preview, with an optional due time per row; files up to 1 MB and 200 rows.
+* CSV export of the Pending list and the Log, with a leading apostrophe on cells a spreadsheet could read as a formula.
 
 = 0.1.0 =
 * In development.
