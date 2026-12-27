@@ -252,6 +252,96 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_terms_finds_a_category_and_a_tag_and_returns_at_most_20() {
+		$cat = wp_insert_term( 'Zebra winter', 'product_cat' );
+		$tag = wp_insert_term( 'Zebra clearance', 'product_tag' );
+		$res = $this->get_route( '/terms', array( 'search' => 'Zebra' ) );
+		$this->assertSame( 200, $res->get_status() );
+		$found = wp_list_pluck( $res->get_data(), 'taxonomy', 'id' );
+		$this->assertSame( 'product_cat', $found[ $cat['term_id'] ] );
+		$this->assertSame( 'product_tag', $found[ $tag['term_id'] ] );
+		for ( $i = 0; $i < 25; $i++ ) {
+			wp_insert_term( 'Many ' . $i, 'product_tag' );
+		}
+		$this->assertCount( 20, $this->get_route( '/terms', array( 'search' => 'Many' ) )->get_data() );
+		$this->assertSame( 400, $this->get_route( '/terms', array( 'search' => '' ) )->get_status() );
+	}
+
+	public function test_a_term_with_a_rule_previews_its_rows_and_stores_nothing() {
+		$ids  = Products::batch( 3 );
+		$grp  = Products::grouped( array( $ids[0] ) );
+		$term = wp_insert_term( 'Campaign', 'product_cat' )['term_id'];
+		foreach ( array_merge( $ids, array( $grp ) ) as $id ) {
+			wp_set_object_terms( $id, array( $term ), 'product_cat' );
+		}
+		$body         = $this->body( array() );
+		$body['term'] = array(
+			'taxonomy' => 'product_cat',
+			'id'       => $term,
+		);
+		$body['rule'] = array(
+			'type'  => 'raise_percent',
+			'value' => '10',
+		);
+		unset( $body['items'] );
+		$res = $this->post( '/preview', $body );
+		$this->assertSame( 200, $res->get_status(), wp_json_encode( $res->get_data() ) );
+		$data = $res->get_data();
+		$this->assertSame( $ids, wp_list_pluck( $data['rows'], 'product_id' ) );
+		$this->assertSame( 1, $data['left_out'][0]['count'] );
+		$this->assertSame( 0, $this->stored() );
+	}
+
+	public function test_a_200_row_term_preview_stays_within_the_query_budget() {
+		$term = wp_insert_term( 'Big', 'product_cat' )['term_id'];
+		foreach ( Products::batch( 200 ) as $id ) {
+			wp_set_object_terms( $id, array( $term ), 'product_cat' );
+		}
+		$body  = array(
+			'term'      => array(
+				'taxonomy' => 'product_cat',
+				'id'       => $term,
+			),
+			'new_price' => '50.00',
+			'date'      => gmdate( 'Y-m-d', time() + 3 * DAY_IN_SECONDS ),
+			'time'      => '09:00',
+		);
+		$other = 0;
+		$count = function ( $query ) use ( &$other ) {
+			if ( ! preg_match( '/\b(posts|postmeta|wc_product_meta_lookup)\b|tr\.object_id/', $query ) ) {
+				++$other;
+			}
+			return $query;
+		};
+		add_filter( 'query', $count );
+		$res = $this->post( '/preview', $body );
+		remove_filter( 'query', $count );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertCount( 200, $res->get_data()['rows'] );
+		$this->assertLessThanOrEqual( 10, $other, "Queries beyond the product reads: $other" );
+	}
+
+	public function test_a_subscriber_gets_403_on_terms_and_a_term_preview() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->get_route( '/terms', array( 'search' => 'a' ) )->get_status() );
+		$body = array(
+			'term'      => array(
+				'taxonomy' => 'product_cat',
+				'id'       => 1,
+			),
+			'new_price' => '5',
+			'date'      => '2099-01-01',
+			'time'      => '09:00',
+		);
+		$this->assertSame( 403, $this->post( '/preview', $body )->get_status() );
+	}
+
+	private function get_route( string $route, array $params ) {
+		$req = new WP_REST_Request( 'GET', '/performant-scheduled-prices/v1' . $route );
+		$req->set_query_params( $params );
+		return rest_do_request( $req );
+	}
+
 	private function get( array $params ) {
 		$req = new WP_REST_Request( 'GET', '/performant-scheduled-prices/v1/products' );
 		$req->set_query_params( $params );
