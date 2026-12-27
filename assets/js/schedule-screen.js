@@ -261,6 +261,16 @@
 		show( '' );
 	}
 
+	// Used for every preview shown, including a re-shown one after a stale 409. `shown` must follow
+	// the preview: the server compares it with the prices it rebuilds, so a stale `shown` refuses every Confirm.
+	function showPreview( data ) {
+		shown = {};
+		data.rows.forEach( ( row ) => {
+			shown[ row.product_id ] = row.old_price;
+		} );
+		renderPreview( data );
+	}
+
 	function doPreview() {
 		if ( batch.some( ( item ) => '' === item.price.trim() ) ) {
 			show( text.needPrice, 'error' );
@@ -276,13 +286,7 @@
 			method: 'POST',
 			data: payload( {} ),
 		} )
-			.then( ( data ) => {
-				shown = {};
-				data.rows.forEach( ( row ) => {
-					shown[ row.product_id ] = row.old_price;
-				} );
-				renderPreview( data );
-			} )
+			.then( showPreview )
 			.catch( ( error ) => fail( error, doPreview ) );
 	}
 
@@ -336,7 +340,7 @@
 					error.data &&
 					error.data.preview
 				) {
-					renderPreview( error.data.preview );
+					showPreview( error.data.preview );
 					show( error.message, 'warning' );
 					return;
 				}
