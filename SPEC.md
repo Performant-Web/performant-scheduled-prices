@@ -273,7 +273,7 @@ Changed in v0.2 (behaviour only, in the existing components): `Change\Validator`
 
 **v0.2 data.** No new table, column or option. A rule, category or import is turned into fixed new prices in the preview, so the stored row is the same as in v0.1. The chain is read from `old_price` and `run_at_gmt`; no new index is needed (the existing `product_id`, `status` index serves it).
 
-**v0.2 routes.** Under the same namespace, all `manage_woocommerce` and a REST nonce: `GET /terms` (categories and tags), `POST /preview` accepts a rule, a term or a file (multipart) as well as typed rows. The export is one `admin-post.php` action, `perfsp_export`, with capability and nonce; it is listed in the security spec with the v0.1 routes.
+**v0.2 routes.** Under the same namespace, all `manage_woocommerce` and a REST nonce: `GET /terms?search=` (up to 20 categories and tags), `POST /preview` accepts a rule, a term (`term: {taxonomy, id}` with `new_price` or `rule`; answers also `left_out: [{reason, count}]`) or a file (multipart) as well as typed rows. The export is one `admin-post.php` action, `perfsp_export`, with capability and nonce; it is listed in the security spec with the v0.1 routes.
 
 **Data.** Table `{prefix}perfsp_changes`:
 

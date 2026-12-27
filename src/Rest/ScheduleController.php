@@ -7,6 +7,7 @@
 
 namespace Performant\ScheduledPrices\Rest;
 
+use Performant\ScheduledPrices\Change\CampaignResolver;
 use Performant\ScheduledPrices\Change\Planner;
 use Performant\ScheduledPrices\Change\RuleCalculator;
 use Performant\ScheduledPrices\Change\Scheduler;
@@ -47,16 +48,52 @@ final class ScheduleController {
 		);
 		register_rest_route(
 			$route_namespace,
+			'/terms',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( self::class, 'terms' ),
+				'permission_callback' => array( Routes::class, 'permission' ),
+				'args'                => array(
+					'search' => array(
+						'type'      => 'string',
+						'required'  => true,
+						'minLength' => 1,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$route_namespace,
 			'/preview',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( self::class, 'preview' ),
 				'permission_callback' => array( Routes::class, 'permission' ),
-				'args'                => self::when_args() + array(
-					'batch_id' => array(
+				'args'                => self::when_args( false ) + array(
+					'batch_id'  => array(
 						'type'    => 'string',
 						'pattern' => '^[A-Za-z0-9]{32}$',
 					),
+					'term'      => array(
+						'type'                 => 'object',
+						'additionalProperties' => false,
+						'required'             => array( 'taxonomy', 'id' ),
+						'properties'           => array(
+							'taxonomy' => array(
+								'type' => 'string',
+								'enum' => CampaignResolver::TAXONOMIES,
+							),
+							'id'       => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+						),
+					),
+					'new_price' => array(
+						'type'      => 'string',
+						'maxLength' => 32,
+					),
+					'rule'      => self::rule_schema(),
 				),
 			)
 		);
@@ -67,7 +104,7 @@ final class ScheduleController {
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( self::class, 'confirm' ),
 				'permission_callback' => array( Routes::class, 'permission' ),
-				'args'                => self::when_args() + array(
+				'args'                => self::when_args( true ) + array(
 					'batch_id' => array(
 						'type'     => 'string',
 						'required' => true,
@@ -128,8 +165,18 @@ final class ScheduleController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function preview( WP_REST_Request $request ) {
+		$items    = (array) $request->get_param( 'items' );
+		$left_out = array();
+		if ( $request->get_param( 'term' ) ) {
+			$campaign = self::campaign_items( $request );
+			if ( is_wp_error( $campaign ) ) {
+				return self::with_status( $campaign, 400 );
+			}
+			$items    = $campaign['items'];
+			$left_out = $campaign['left_out'];
+		}
 		$preview = Planner::preview(
-			(array) $request->get_param( 'items' ),
+			$items,
 			(string) $request->get_param( 'date' ),
 			(string) $request->get_param( 'time' ),
 			$request->get_param( 'batch_id' ) ? (string) $request->get_param( 'batch_id' ) : null
@@ -137,7 +184,71 @@ final class ScheduleController {
 		if ( is_wp_error( $preview ) ) {
 			return self::with_status( $preview, 400 );
 		}
+		if ( $request->get_param( 'term' ) ) {
+			$preview['left_out'] = $left_out;
+		}
 		return new WP_REST_Response( $preview, 200 );
+	}
+
+	/**
+	 * GET /terms?search=: up to 20 categories and tags by name.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response
+	 */
+	public static function terms( WP_REST_Request $request ) {
+		$found = get_terms(
+			array(
+				'taxonomy'   => CampaignResolver::TAXONOMIES,
+				'name__like' => trim( (string) $request->get_param( 'search' ) ),
+				'hide_empty' => false,
+				'number'     => self::LIMIT,
+			)
+		);
+		$out   = array();
+		foreach ( is_array( $found ) ? $found : array() as $term ) {
+			$out[] = array(
+				'id'       => $term->term_id,
+				'taxonomy' => $term->taxonomy,
+				'name'     => $term->name,
+				'count'    => $term->count,
+			);
+		}
+		return new WP_REST_Response( $out, 200 );
+	}
+
+	/**
+	 * Turn a term and one price or rule into items, and the left-out list.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return array{items:array<int,array<string,mixed>>,left_out:array<int,array<string,mixed>>}|WP_Error
+	 */
+	private static function campaign_items( WP_REST_Request $request ) {
+		$term  = (array) $request->get_param( 'term' );
+		$price = $request->get_param( 'new_price' );
+		$rule  = $request->get_param( 'rule' );
+		if ( ( null === $price ) === ( null === $rule ) ) {
+			return new WP_Error( 'perfsp_term_price', __( 'Give either one price or a rule.', 'performant-scheduled-prices-for-woocommerce' ) );
+		}
+		$resolved = CampaignResolver::resolve( (string) $term['taxonomy'], (int) $term['id'] );
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
+		}
+		$items = array();
+		foreach ( $resolved['ids'] as $id ) {
+			$items[] = array( 'product_id' => $id ) + ( null !== $rule ? array( 'rule' => $rule ) : array( 'new_price' => (string) $price ) );
+		}
+		$left_out = array();
+		foreach ( $resolved['left_out'] as $reason => $count ) {
+			$left_out[] = array(
+				'reason' => (string) $reason,
+				'count'  => $count,
+			);
+		}
+		return array(
+			'items'    => $items,
+			'left_out' => $left_out,
+		);
 	}
 
 	/**
@@ -215,13 +326,14 @@ final class ScheduleController {
 	/**
 	 * Arguments shared by preview and confirm.
 	 *
+	 * @param bool $items_required Whether items must be given (a term can stand in for them).
 	 * @return array<string, array<string, mixed>>
 	 */
-	private static function when_args(): array {
+	private static function when_args( bool $items_required ): array {
 		return array(
 			'items' => array(
 				'type'     => 'array',
-				'required' => true,
+				'required' => $items_required,
 				'minItems' => 1,
 				'maxItems' => Planner::MAX_ITEMS,
 				'items'    => array(
@@ -233,24 +345,7 @@ final class ScheduleController {
 								'maxLength' => 32,
 							)
 						),
-						self::item_schema(
-							'rule',
-							array(
-								'type'                 => 'object',
-								'additionalProperties' => false,
-								'required'             => array( 'type', 'value' ),
-								'properties'           => array(
-									'type'  => array(
-										'type' => 'string',
-										'enum' => RuleCalculator::TYPES,
-									),
-									'value' => array(
-										'type'      => 'string',
-										'maxLength' => 32,
-									),
-								),
-							)
-						),
+						self::item_schema( 'rule', self::rule_schema() ),
 					),
 				),
 			),
@@ -263,6 +358,29 @@ final class ScheduleController {
 				'type'     => 'string',
 				'required' => true,
 				'pattern'  => '^\d{2}:\d{2}$',
+			),
+		);
+	}
+
+	/**
+	 * Schema of a pricing rule.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function rule_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'type', 'value' ),
+			'properties'           => array(
+				'type'  => array(
+					'type' => 'string',
+					'enum' => RuleCalculator::TYPES,
+				),
+				'value' => array(
+					'type'      => 'string',
+					'maxLength' => 32,
+				),
 			),
 		);
 	}
