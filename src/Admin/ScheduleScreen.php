@@ -86,7 +86,7 @@ final class ScheduleScreen {
 		return array(
 			'add'       => __( 'Add', 'performant-scheduled-prices-for-woocommerce' ),
 			'remove'    => __( 'Remove', 'performant-scheduled-prices-for-woocommerce' ),
-			'waiting'   => __( 'Already has a change waiting. Cancel it first.', 'performant-scheduled-prices-for-woocommerce' ),
+			'waiting'   => __( 'Has a change waiting. A new one must come after it.', 'performant-scheduled-prices-for-woocommerce' ),
 			'full'      => __( 'A batch can hold up to 200 products.', 'performant-scheduled-prices-for-woocommerce' ),
 			'onSale'    => __( 'On sale:', 'performant-scheduled-prices-for-woocommerce' ),
 			'noResults' => __( 'No products found.', 'performant-scheduled-prices-for-woocommerce' ),

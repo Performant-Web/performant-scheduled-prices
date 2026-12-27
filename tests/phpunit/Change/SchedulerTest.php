@@ -195,7 +195,7 @@ class SchedulerTest extends WP_UnitTestCase {
 		$out = Scheduler::confirm( $input, 1, $this->now() );
 		$this->assertSame( 'stale', $out['status'] );
 		$this->assertTrue( $out['preview']['rows'][0]['changed'] );
-		$this->assertContains( 'Already has a change waiting. Cancel it first.', $out['preview']['rows'][0]['errors'] );
+		$this->assertStringStartsWith( 'Choose a time after the change already waiting', $out['preview']['rows'][0]['errors'][0] );
 		$this->assertSame( 1, ChangeTable::count( array( 'pending' ) ) );
 		$this->assertSame( 0, $this->action_count() );
 	}

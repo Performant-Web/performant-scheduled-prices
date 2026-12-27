@@ -1,6 +1,6 @@
 <?php
 /**
- * Change validator: the price parser, schedulable products, one waiting change per product.
+ * Change validator: the price parser, schedulable products, the order of a chain of changes.
  *
  * @package Performant\ScheduledPrices
  */
@@ -8,6 +8,7 @@
 namespace Performant\ScheduledPrices\Change;
 
 use Performant\ScheduledPrices\Store\ChangeTable;
+use Performant\ScheduledPrices\Time\StoreTime;
 use WC_Product;
 use WP_Error;
 
@@ -85,18 +86,38 @@ final class Validator {
 	}
 
 	/**
-	 * A pending or applying change blocks a new one.
+	 * A later change must come after the last one waiting (F10).
 	 *
 	 * @param int                                   $product_id Product or variation id.
+	 * @param ?string                               $run_at_gmt The batch's UTC time; null skips the order check.
 	 * @param array<int, array<string, mixed>>|null $waiting    Rows from waiting_for_many(), if already loaded.
 	 * @return true|WP_Error
 	 */
-	public static function check_waiting( int $product_id, ?array $waiting = null ) {
-		$row = null === $waiting ? ChangeTable::waiting_for( $product_id ) : ( $waiting[ $product_id ] ?? null );
-		if ( $row && in_array( $row['status'], ChangeTable::WAITING, true ) ) {
-			return new WP_Error( 'perfsp_already_waiting', self::waiting_message() );
+	public static function check_waiting( int $product_id, ?string $run_at_gmt = null, ?array $waiting = null ) {
+		$row = self::last_waiting( $product_id, $waiting );
+		if ( $row && null !== $run_at_gmt && $run_at_gmt <= $row['run_at_gmt'] ) {
+			return new WP_Error(
+				'perfsp_chain_order',
+				sprintf(
+					/* translators: %s: date and time of the change already waiting, in store time. */
+					__( 'Choose a time after the change already waiting (%s).', 'performant-scheduled-prices-for-woocommerce' ),
+					StoreTime::when( $row['run_at_gmt'] )
+				)
+			);
 		}
 		return true;
+	}
+
+	/**
+	 * The waiting or applying row due last for a product, if any.
+	 *
+	 * @param int                                   $product_id Product or variation id.
+	 * @param array<int, array<string, mixed>>|null $waiting    Rows from waiting_for_many(), if already loaded.
+	 * @return array<string, mixed>|null
+	 */
+	private static function last_waiting( int $product_id, ?array $waiting ): ?array {
+		$row = null === $waiting ? ChangeTable::waiting_for( $product_id ) : ( $waiting[ $product_id ] ?? null );
+		return $row && in_array( $row['status'], ChangeTable::WAITING, true ) ? $row : null;
 	}
 
 	/**
@@ -104,10 +125,11 @@ final class Validator {
 	 *
 	 * @param int                                   $product_id Product or variation id.
 	 * @param string                                $raw_price  The owner's entry.
+	 * @param ?string                               $run_at_gmt The batch's UTC time; null skips the order check.
 	 * @param array<int, array<string, mixed>>|null $waiting    Rows from waiting_for_many(), if already loaded.
-	 * @return array{product: ?WC_Product, new_price: string, errors: string[]}
+	 * @return array{product: ?WC_Product, old_price: string, new_price: string, errors: string[]}
 	 */
-	public static function check_item( int $product_id, string $raw_price, ?array $waiting = null ): array {
+	public static function check_item( int $product_id, string $raw_price, ?string $run_at_gmt = null, ?array $waiting = null ): array {
 		$errors  = array();
 		$product = self::check_product( $product_id );
 		if ( is_wp_error( $product ) ) {
@@ -121,18 +143,20 @@ final class Validator {
 		} else {
 			$new_price = $price;
 		}
-		$wait = self::check_waiting( $product_id, $waiting );
+		$wait = self::check_waiting( $product_id, $run_at_gmt, $waiting );
 		if ( is_wp_error( $wait ) ) {
 			$errors[] = $wait->get_error_message();
 		}
+		$last    = self::last_waiting( $product_id, $waiting );
+		$current = $product ? (string) ( $last ? $last['new_price'] : $product->get_regular_price( 'edit' ) ) : '';
 		if ( $product && '' !== $new_price ) {
-			$current = $product->get_regular_price( 'edit' );
 			if ( '' !== $current && (float) wc_format_decimal( $current ) === (float) $new_price ) {
 				$errors[] = __( 'The new price is the same as the current one.', 'performant-scheduled-prices-for-woocommerce' );
 			}
 		}
 		return array(
 			'product'   => $product,
+			'old_price' => $current,
 			'new_price' => $new_price,
 			'errors'    => $errors,
 		);
@@ -178,13 +202,5 @@ final class Validator {
 	 */
 	private static function missing(): WP_Error {
 		return new WP_Error( 'perfsp_product_missing', __( 'Product no longer exists', 'performant-scheduled-prices-for-woocommerce' ) );
-	}
-
-	/**
-	 * The message for a product that already has a change waiting. Built at call time, not in a
-	 * constant, because __() can only run once the translations are loaded.
-	 */
-	public static function waiting_message(): string {
-		return __( 'Already has a change waiting. Cancel it first.', 'performant-scheduled-prices-for-woocommerce' );
 	}
 }

@@ -46,7 +46,7 @@ final class Planner {
 		}
 
 		$run_at   = $utc->format( 'Y-m-d H:i:s' );
-		$rows     = self::rows( $items );
+		$rows     = self::rows( $items, $run_at );
 		$valid    = array_values( array_filter( $rows, static fn( array $row ): bool => ! $row['errors'] ) );
 		$batch_id = $batch_id ?? wp_generate_password( 32, false, false );
 
@@ -101,16 +101,17 @@ final class Planner {
 	/**
 	 * One row per item, in order.
 	 *
-	 * @param array<int, array{product_id: int, new_price: string}> $items The items.
+	 * @param array<int, array{product_id: int, new_price: string}> $items  The items.
+	 * @param string                                                $run_at UTC time of the batch.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function rows( array $items ): array {
+	private static function rows( array $items, string $run_at ): array {
 		$ids     = array_map( static fn( $item ): int => (int) $item['product_id'], $items );
 		$waiting = ChangeTable::waiting_for_many( $ids );
 		$seen    = array();
 		$rows    = array();
 		foreach ( array_values( $items ) as $i => $item ) {
-			$checked = Validator::check_item( $ids[ $i ], (string) $item['new_price'], $waiting );
+			$checked = Validator::check_item( $ids[ $i ], (string) $item['new_price'], $run_at, $waiting );
 			$row     = self::row( $ids[ $i ], $checked );
 			if ( isset( $seen[ $ids[ $i ] ] ) ) {
 				$row['errors'][] = __( 'Listed twice in this batch.', 'performant-scheduled-prices-for-woocommerce' );
@@ -144,7 +145,7 @@ final class Planner {
 			'product_id' => $id,
 			'parent_id'  => $product ? $product->get_parent_id() : 0,
 			'name'       => $product ? $product->get_name() : '',
-			'old_price'  => $product ? (string) $product->get_regular_price( 'edit' ) : '',
+			'old_price'  => (string) $checked['old_price'],
 			'new_price'  => $new,
 			'sale_price' => $sale,
 			'warnings'   => $warnings,

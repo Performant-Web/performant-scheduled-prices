@@ -88,6 +88,19 @@ class ChangeTableTest extends WP_UnitTestCase {
 		$this->assertSame( array( 100, 101 ), array_keys( ChangeTable::waiting_for_many( range( 100, 105 ) ) ) );
 	}
 
+	public function test_waiting_for_many_keeps_the_row_due_last() {
+		foreach ( array( '2030-03-01', '2030-05-01', '2030-04-01' ) as $day ) {
+			$this->add(
+				7,
+				array(
+					'run_at_gmt' => $day . ' 10:00:00',
+					'new_price'  => (int) substr( $day, 6, 1 ) . '.00',
+				)
+			);
+		}
+		$this->assertSame( '5.00', ChangeTable::waiting_for_many( array( 7 ) )[7]['new_price'] );
+	}
+
 	public function test_waiting_for_many_is_one_query() {
 		global $wpdb;
 		$this->add( 5 );

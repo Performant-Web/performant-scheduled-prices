@@ -59,9 +59,9 @@ The regular price was changed by someone else, such as by hand or with a bulk ed
 
 The product or variation was deleted or moved to the trash before its change was due, so there was nothing to write. The change was skipped. Restore the product if you need it, and schedule the change again.
 
-= Already has a change waiting. Cancel it first. =
+= Choose a time after the change already waiting (1 Feb 2027, 09:00). =
 
-The product or variation already has a pending change, and the plugin allows one at a time. Cancel the waiting change on the Pending tab, then schedule the new one.
+The product or variation already has a change waiting, and a later change must come after it. Pick a time after the one named, or cancel the waiting change on the Pending tab.
 
 = Choose a time in the future. =
 
@@ -91,6 +91,7 @@ Another save of a schedule is running at the same time, so this one was not save
 
 = 0.1.0 =
 * In development.
+* Scheduling: a product that already has a change waiting can take a later one; the later change must come after it, and its old price is the earlier change's new price.
 * Schedule screen: after a stale preview, the re-shown prices are kept, so the next Confirm can save them instead of being refused again.
 * Copy diagnostics: a button on the Pending tab and a Site Health → Info section give support details (versions, settings, scheduler state, recent changes). Nothing personal is included and nothing is sent.
 * After a scheduled price is written, WooCommerce's product transients are cleared for the product and its parent, and the perfsp_price_applied action fires.

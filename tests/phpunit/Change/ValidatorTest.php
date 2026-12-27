@@ -105,8 +105,11 @@ class ValidatorTest extends WP_UnitTestCase {
 		);
 		ChangeTable::transition( $row, 'pending', 'skipped' );
 
-		$this->assertSame( array( 'Already has a change waiting. Cancel it first.' ), Validator::check_item( $pending, '8.00' )['errors'] );
-		$this->assertSame( array(), Validator::check_item( $skipped, '8.00' )['errors'] );
+		$this->assertSame( array(), Validator::check_item( $pending, '8.00', '2030-02-01 10:00:00' )['errors'], 'A later time is allowed.' );
+		$this->assertSame( array(), Validator::check_item( $pending, '8.00' )['errors'], 'No time, no order check.' );
+		$this->assertCount( 1, Validator::check_item( $pending, '8.00', '2030-01-01 10:00:00' )['errors'], 'The same time is refused.' );
+		$this->assertCount( 1, Validator::check_item( $pending, '8.00', '2029-12-01 10:00:00' )['errors'], 'An earlier time is refused.' );
+		$this->assertSame( array(), Validator::check_item( $skipped, '8.00', '2029-12-01 10:00:00' )['errors'] );
 	}
 
 	public function test_check_item_price_rules() {
@@ -166,7 +169,7 @@ class ValidatorTest extends WP_UnitTestCase {
 			Validator::check_product( $variable['parent'] )->get_error_message(),
 			Validator::check_product( $grouped )->get_error_message(),
 			Validator::check_product( $simple )->get_error_message(),
-			Validator::check_waiting( $pending )->get_error_message(),
+			Validator::check_waiting( $pending, '2029-01-01 10:00:00' )->get_error_message(),
 			Validator::check_item( $simple, '10' )['errors'][0],
 		);
 		foreach ( $messages as $message ) {
