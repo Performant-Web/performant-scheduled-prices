@@ -147,11 +147,49 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		$this->assertTrue( $data['data']['preview']['rows'][0]['changed'] );
 		$this->assertSame( 0, $this->stored() );
 	}
+	public function test_a_rule_item_previews_and_an_unknown_rule_type_is_400() {
+		$a    = Products::simple( '10.00' );
+		$body = $this->body( array() );
+		$rule = array(
+			'type'  => 'raise_percent',
+			'value' => '10',
+		);
+
+		$body['items'] = array(
+			array(
+				'product_id' => $a,
+				'rule'       => $rule,
+			),
+		);
+		$res           = $this->post( '/preview', $body );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame( '11.00', $res->get_data()['rows'][0]['new_price'] );
+		$this->assertSame( $rule, $res->get_data()['rows'][0]['rule'] );
+
+		$rule['type']             = 'double';
+		$body['items'][0]['rule'] = $rule;
+		$this->assertSame( 400, $this->post( '/preview', $body )->get_status() );
+		$confirm = $body + array(
+			'batch_id' => str_repeat( 'a', 32 ),
+			'token'    => 'x',
+			'shown'    => (object) array(),
+		);
+		$this->assertSame( 400, $this->post( '/batches', $confirm )->get_status() );
+	}
 
 	public function test_without_capability_or_nonce_every_route_is_403() {
-		$a      = Products::simple();
-		$input  = $this->confirm_input( array( $a => '12.00' ) );
-		$people = array(
+		$a              = Products::simple();
+		$input          = $this->confirm_input( array( $a => '12.00' ) );
+		$input['items'] = array(
+			array(
+				'product_id' => $a,
+				'rule'       => array(
+					'type'  => 'raise_percent',
+					'value' => '10',
+				),
+			),
+		);
+		$people         = array(
 			'customer'        => self::factory()->user->create( array( 'role' => 'customer' ) ),
 			'logged out'      => 0,
 			'admin, no nonce' => self::factory()->user->create( array( 'role' => 'administrator' ) ),

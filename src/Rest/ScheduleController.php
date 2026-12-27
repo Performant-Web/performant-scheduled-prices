@@ -8,6 +8,7 @@
 namespace Performant\ScheduledPrices\Rest;
 
 use Performant\ScheduledPrices\Change\Planner;
+use Performant\ScheduledPrices\Change\RuleCalculator;
 use Performant\ScheduledPrices\Change\Scheduler;
 use Performant\ScheduledPrices\Change\Validator;
 use Performant\ScheduledPrices\Store\ChangeTable;
@@ -224,17 +225,31 @@ final class ScheduleController {
 				'minItems' => 1,
 				'maxItems' => Planner::MAX_ITEMS,
 				'items'    => array(
-					'type'                 => 'object',
-					'additionalProperties' => false,
-					'required'             => array( 'product_id', 'new_price' ),
-					'properties'           => array(
-						'product_id' => array(
-							'type'    => 'integer',
-							'minimum' => 1,
+					'oneOf' => array(
+						self::item_schema(
+							'new_price',
+							array(
+								'type'      => 'string',
+								'maxLength' => 32,
+							)
 						),
-						'new_price'  => array(
-							'type'      => 'string',
-							'maxLength' => 32,
+						self::item_schema(
+							'rule',
+							array(
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'required'             => array( 'type', 'value' ),
+								'properties'           => array(
+									'type'  => array(
+										'type' => 'string',
+										'enum' => RuleCalculator::TYPES,
+									),
+									'value' => array(
+										'type'      => 'string',
+										'maxLength' => 32,
+									),
+								),
+							)
 						),
 					),
 				),
@@ -248,6 +263,28 @@ final class ScheduleController {
 				'type'     => 'string',
 				'required' => true,
 				'pattern'  => '^\d{2}:\d{2}$',
+			),
+		);
+	}
+
+	/**
+	 * Schema of one item: a product and either a fixed price or a rule.
+	 *
+	 * @param string               $key    new_price or rule.
+	 * @param array<string, mixed> $schema Schema of that key.
+	 * @return array<string, mixed>
+	 */
+	private static function item_schema( string $key, array $schema ): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => false,
+			'required'             => array( 'product_id', $key ),
+			'properties'           => array(
+				'product_id' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				$key         => $schema,
 			),
 		);
 	}
