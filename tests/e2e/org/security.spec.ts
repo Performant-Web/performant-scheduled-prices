@@ -20,6 +20,7 @@ const BATCH = { ...PREVIEW, batch_id: 'a'.repeat( 32 ), token: 'x', shown: { 1: 
 type Entry = { route: string; method: 'GET' | 'POST'; url: string; body?: object };
 const REST: Entry[] = [
 	{ route: NS + '/products', method: 'GET', url: NS + '/products&search=a' },
+	{ route: NS + '/terms', method: 'GET', url: NS + '/terms&search=a' },
 	{ route: NS + '/preview', method: 'POST', url: NS + '/preview', body: PREVIEW },
 	{ route: NS + '/batches', method: 'POST', url: NS + '/batches', body: BATCH },
 	{ route: NS + '/changes', method: 'GET', url: NS + '/changes' },
@@ -28,8 +29,11 @@ const REST: Entry[] = [
 	{ route: NS + '/diagnostics', method: 'GET', url: NS + '/diagnostics' },
 ];
 const AJAX: string[] = [];
-const ADMIN_POST = [ 'admin_post_perfsp_log_settings' ];
+const ADMIN_POST = [ 'admin_post_perfsp_export', 'admin_post_perfsp_log_settings' ];
 const SETTINGS_ACTION = 'perfsp_log_settings';
+const EXPORT_ACTION = 'perfsp_export';
+const EXPORT_URL = '/wp-admin/admin-post.php?action=' + EXPORT_ACTION + '&list=log';
+const CSV = { name: 'prices.csv', mimeType: 'text/csv', buffer: Buffer.from( 'product_id,new_price\n1,9.99\n' ) };
 
 const SUBSCRIBER = 'perfsp-subscriber';
 const SUBSCRIBER_PASSWORD = 'perfsp-subscriber-pass';
@@ -126,6 +130,56 @@ test.describe( 'Org pain suite: our entry points', () => {
 			}
 		}
 		expect( rowCount(), 'nothing changed' ).toBe( before );
+	} );
+
+	test( 'the multipart preview (CSV file) refuses anonymous users, a subscriber and a wrong nonce', async ( { playwright, baseURL, page } ) => {
+		const anonymous = await playwright.request.newContext( { baseURL, storageState: { cookies: [], origins: [] } } );
+		const { subscriber, nonce } = await subscriberWithNonce( playwright, baseURL, 'wp_rest' );
+		const before = rowCount();
+		const attempts: [ string, APIRequestContext, string | undefined, number[] ][] = [
+			[ 'anonymous', anonymous, undefined, [ 401, 403 ] ],
+			[ 'a subscriber with their own nonce', subscriber, nonce, [ 403 ] ],
+			[ 'the administrator with a wrong nonce', page.request, 'badnonce00', [ 401, 403 ] ],
+		];
+		for ( const [ who, api, header, allowed ] of attempts ) {
+			const headers = header === undefined ? {} : { 'X-WP-Nonce': header };
+			const response = await api.post( '/index.php?rest_route=' + NS + '/preview', {
+				headers,
+				multipart: { file: CSV, date: '2030-01-01', time: '10:00' },
+			} );
+			expect( allowed, `POST /preview with a CSV file as ${ who }` ).toContain( response.status() );
+		}
+		expect( rowCount(), 'nothing changed' ).toBe( before );
+		await anonymous.dispose();
+		await subscriber.dispose();
+	} );
+
+	test( 'the export refuses anonymous users, a subscriber and a missing or wrong nonce, and serves the administrator with a valid one', async ( { playwright, baseURL, page } ) => {
+		const anonymous = await playwright.request.newContext( { baseURL, storageState: { cookies: [], origins: [] } } );
+		const { subscriber, nonce } = await subscriberWithNonce( playwright, baseURL, EXPORT_ACTION );
+		const adminNonce = ( ( await ( await page.request.get( '/wp-admin/admin-ajax.php?action=e2e_security_probe&nonce_for=' + EXPORT_ACTION ) ).json() ) as Probe ).nonce;
+
+		// Anonymous: WordPress answers 400 "Invalid action" before our code runs, since the export has no
+		// admin_post_nopriv_ hook. That is still a refusal, so any 4xx passes; the headers check does the rest.
+		const refused = [
+			{ who: 'anonymous', api: anonymous, url: EXPORT_URL, allowed: [ 400, 401, 403 ] },
+			{ who: 'a subscriber with their own nonce', api: subscriber, url: EXPORT_URL + '&_wpnonce=' + nonce, allowed: [ 403 ] },
+			{ who: 'the administrator with no nonce', api: page.request, url: EXPORT_URL, allowed: [ 403 ] },
+			{ who: 'the administrator with a wrong nonce', api: page.request, url: EXPORT_URL + '&_wpnonce=badnonce00', allowed: [ 403 ] },
+		];
+		for ( const { who, api, url, allowed } of refused ) {
+			const response = await api.get( url, { maxRedirects: 0 } );
+			expect( allowed, `export as ${ who }` ).toContain( response.status() );
+			expect( response.headers()[ 'content-disposition' ] ?? '', `export as ${ who } sends no download` ).not.toContain( 'attachment' );
+			expect( response.headers()[ 'content-type' ] ?? '', `export as ${ who } sends no CSV` ).not.toContain( 'text/csv' );
+		}
+
+		const allowed = await page.request.get( EXPORT_URL + '&_wpnonce=' + adminNonce, { maxRedirects: 0 } );
+		expect( allowed.status(), 'positive control: the administrator with a valid nonce' ).toBe( 200 );
+		expect( allowed.headers()[ 'content-type' ] ?? '' ).toContain( 'text/csv' );
+
+		await anonymous.dispose();
+		await subscriber.dispose();
 	} );
 
 	test( 'the settings form refuses anonymous users', async ( { playwright, baseURL } ) => {
