@@ -225,7 +225,7 @@ class Scheduler {
 				'product_name' => $row['name'],
 				'old_price'    => $row['old_price'],
 				'new_price'    => $row['new_price'],
-				'run_at_gmt'   => $preview['run_at_gmt'],
+				'run_at_gmt'   => $row['run_at_gmt'] ?? $preview['run_at_gmt'],
 				'store_tz'     => $preview['store_tz'],
 				'batch_id'     => $preview['batch_id'],
 				'created_by'   => $user_id,
@@ -235,7 +235,7 @@ class Scheduler {
 			return 0;
 		}
 		try {
-			$action = as_schedule_single_action( self::timestamp( $preview['run_at_gmt'] ), self::HOOK, array( $id ), self::GROUP, true );
+			$action = as_schedule_single_action( self::timestamp( $row['run_at_gmt'] ?? $preview['run_at_gmt'] ), self::HOOK, array( $id ), self::GROUP, true );
 		} catch ( Throwable $e ) {
 			$action = 0;
 		}
