@@ -294,6 +294,91 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->stored() );
 	}
 
+	public function test_re_previewing_under_the_same_batch_id_and_confirming_again_never_schedules_twice() {
+		$ids  = Products::batch( 3 );
+		$term = wp_insert_term( 'Batch twice', 'product_cat' )['term_id'];
+		foreach ( $ids as $id ) {
+			wp_set_object_terms( $id, array( $term ), 'product_cat' );
+		}
+		$body         = $this->body( array() );
+		$body['term'] = array(
+			'taxonomy' => 'product_cat',
+			'id'       => $term,
+		);
+		$body['rule'] = array(
+			'type'  => 'raise_percent',
+			'value' => '10',
+		);
+		unset( $body['items'] );
+		$all   = $this->post( '/preview', $body )->get_data();
+		$batch = $all['batch_id'];
+		$this->assertCount( 3, $all['rows'] );
+
+		// Untick the third row: re-preview the other two under the same batch id, then confirm them.
+		$two = $this->post( '/preview', $this->items_body( array_slice( $all['rows'], 0, 2 ), $batch ) );
+		$this->assertSame( 200, $two->get_status() );
+		$two = $two->get_data();
+		$this->assertSame( $batch, $two['batch_id'] );
+		$first = $this->post( '/batches', $this->confirm_body( $two, $two['rows'] ) );
+		$this->assertSame( 201, $first->get_status() );
+		$this->assertSame( 2, $first->get_data()['saved'] );
+		$this->assertSame( 2, $this->stored() );
+
+		// The same confirm sent again must not add rows. Whatever it answers, nothing new is stored.
+		$again = $this->post( '/batches', $this->confirm_body( $two, $two['rows'] ) );
+		$this->assertContains( $again->get_status(), array( 400, 409 ) );
+		$this->assertSame( 2, $this->stored() );
+
+		// Confirm with the token of the full three-row preview: refused, and still two rows.
+		$stale = $this->post( '/batches', $this->confirm_body( $all, $all['rows'] ) );
+		$this->assertContains( $stale->get_status(), array( 400, 409 ) );
+		$this->assertSame( 2, $this->stored() );
+
+		$rows    = ChangeTable::query( array( 'statuses' => array( ChangeTable::PENDING ) ) );
+		$pending = array_map( 'intval', wp_list_pluck( $rows, 'product_id' ) );
+		sort( $pending );
+		$this->assertSame( array( $ids[0], $ids[1] ), $pending, 'One pending row per product, for the two confirmed products only.' );
+	}
+
+	/**
+	 * Body for /preview with rows from an earlier preview, under an existing batch id.
+	 *
+	 * @param array<int, array<string, mixed>> $rows     Rows to include.
+	 * @param string                           $batch_id The batch id to reuse.
+	 * @return array<string, mixed>
+	 */
+	private function items_body( array $rows, string $batch_id ): array {
+		$body             = $this->body( array() );
+		$body['items']    = array_map(
+			static fn( array $row ): array => array(
+				'product_id' => $row['product_id'],
+				'new_price'  => $row['new_price'],
+			),
+			$rows
+		);
+		$body['batch_id'] = $batch_id;
+		return $body;
+	}
+
+	/**
+	 * Body for /batches from a preview and the rows to confirm.
+	 *
+	 * @param array<string, mixed>             $preview The preview the token came from.
+	 * @param array<int, array<string, mixed>> $rows    Rows to confirm.
+	 * @return array<string, mixed>
+	 */
+	private function confirm_body( array $preview, array $rows ): array {
+		$body  = $this->items_body( $rows, $preview['batch_id'] );
+		$shown = array();
+		foreach ( $rows as $row ) {
+			$shown[ (string) $row['product_id'] ] = $row['old_price'];
+		}
+		return $body + array(
+			'token' => $preview['token'],
+			'shown' => $shown,
+		);
+	}
+
 	public function test_a_200_row_term_preview_stays_within_the_query_budget() {
 		$term = wp_insert_term( 'Big', 'product_cat' )['term_id'];
 		foreach ( Products::batch( 200 ) as $id ) {
