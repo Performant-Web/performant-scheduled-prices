@@ -238,4 +238,26 @@ class ChangeTableTest extends WP_UnitTestCase {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Installer::table() ); // phpcs:ignore WordPress.DB
 	}
+
+	public function test_export_page_returns_500_rows_in_order_and_nothing_past_the_end() {
+		global $wpdb;
+		$table  = Installer::table();
+		$values = array();
+		for ( $i = 1; $i <= 520; $i++ ) {
+			$values[] = $wpdb->prepare( '(%d, %s, %s, %s)', $i, 'pending', '1', gmdate( 'Y-m-d H:i:s', 1900000000 + $i * 60 ) );
+		}
+		$wpdb->query( "INSERT INTO {$table} (product_id, status, new_price, run_at_gmt) VALUES " . implode( ',', $values ) ); // phpcs:ignore WordPress.DB
+
+		$first  = ChangeTable::export_page( array( 'pending' ), 'ASC', 1 );
+		$second = ChangeTable::export_page( array( 'pending' ), 'ASC', 2 );
+		$desc   = ChangeTable::export_page( array( 'pending' ), 'DESC', 1 );
+
+		$this->assertCount( 500, $first );
+		$this->assertSame( 1, $first[0]['product_id'] );
+		$this->assertCount( 20, $second );
+		$this->assertSame( 501, $second[0]['product_id'] );
+		$this->assertCount( 500, $desc );
+		$this->assertSame( 520, $desc[0]['product_id'] );
+		$this->assertSame( array(), ChangeTable::export_page( array( 'pending' ), 'ASC', 3 ) );
+	}
 }

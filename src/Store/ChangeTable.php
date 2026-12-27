@@ -215,6 +215,28 @@ final class ChangeTable {
 		return self::select( $where, $values );
 	}
 
+	/** Rows in one export page (SPEC §10). */
+	public const EXPORT_PAGE_SIZE = 500;
+
+	/**
+	 * One page of up to 500 rows for the CSV export, one query.
+	 *
+	 * @param string[] $statuses Statuses to include.
+	 * @param string   $order    ASC or DESC, for run_at_gmt and then id.
+	 * @param int      $page     Page, from 1.
+	 * @return array<int, array<string, mixed>> Empty past the end.
+	 */
+	public static function export_page( array $statuses, string $order, int $page ): array {
+		$statuses = array_values( array_intersect( $statuses, array_merge( self::WAITING, self::SETTLED ) ) );
+		if ( ! $statuses ) {
+			return array();
+		}
+		$order  = 'DESC' === strtoupper( $order ) ? 'DESC' : 'ASC';
+		$tail   = 'WHERE status IN (' . self::placeholders( count( $statuses ), '%s' ) . ") ORDER BY run_at_gmt {$order}, id {$order} LIMIT %d OFFSET %d";
+		$values = array_merge( $statuses, array( self::EXPORT_PAGE_SIZE, ( max( 1, $page ) - 1 ) * self::EXPORT_PAGE_SIZE ) );
+		return self::select( $tail, $values );
+	}
+
 	/**
 	 * How many rows have any of these statuses.
 	 *
