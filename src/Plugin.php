@@ -8,6 +8,7 @@
 namespace Performant\ScheduledPrices;
 
 use Performant\ScheduledPrices\Admin\Diagnostics;
+use Performant\ScheduledPrices\Admin\ExportAction;
 use Performant\ScheduledPrices\Admin\ListScreen;
 use Performant\ScheduledPrices\Admin\LogSettings;
 use Performant\ScheduledPrices\Change\Applier;
@@ -84,6 +85,7 @@ final class Plugin {
 		// Site Health → Info only; the filter runs in the admin, never on a front-end page (Must never 6).
 		add_filter( 'debug_information', array( Diagnostics::class, 'site_health' ) );
 		add_action( 'admin_post_' . LogSettings::ACTION, array( LogSettings::class, 'handle' ) );
+		add_action( 'admin_post_' . ExportAction::ACTION, array( ExportAction::class, 'run' ) );
 
 		add_action( 'perfsp_apply_change', array( Applier::class, 'on_action' ), 10, 1 );
 

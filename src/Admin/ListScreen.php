@@ -9,6 +9,7 @@ namespace Performant\ScheduledPrices\Admin;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Performant\ScheduledPrices\Csv\Exporter;
 use Performant\ScheduledPrices\Rest\ChangesController;
 use Performant\ScheduledPrices\Store\ChangeTable;
 
@@ -229,6 +230,7 @@ final class ListScreen {
 				)
 			)
 		) : array();
+		self::export_button( $log, (bool) $rows );
 		if ( ! $rows ) {
 			echo '<p class="perfsp-empty">' . esc_html( $log ? __( 'The log is empty.', 'performant-scheduled-prices-for-woocommerce' ) : __( 'No price changes are waiting.', 'performant-scheduled-prices-for-woocommerce' ) ) . '</p>';
 			if ( ! $log ) {
@@ -256,6 +258,22 @@ final class ListScreen {
 		if ( $links ) {
 			echo '<div class="tablenav bottom"><div class="tablenav-pages">' . wp_kses_post( $links ) . '</div></div>';
 		}
+	}
+
+	/**
+	 * The Export CSV link above the table, or a disabled button when there is nothing to export.
+	 *
+	 * @param bool $log      Whether this is the Log tab.
+	 * @param bool $has_rows Whether the tab has rows.
+	 */
+	private static function export_button( bool $log, bool $has_rows ): void {
+		echo '<div class="tablenav top"><div class="alignright actions">';
+		if ( $has_rows ) {
+			echo '<a class="button" href="' . esc_url( ExportAction::url( $log ? Exporter::LOG : Exporter::PENDING ) ) . '">' . esc_html__( 'Export CSV', 'performant-scheduled-prices-for-woocommerce' ) . '</a>';
+		} else {
+			echo '<button type="button" class="button" disabled>' . esc_html__( 'Export CSV', 'performant-scheduled-prices-for-woocommerce' ) . '</button> <span class="description">' . esc_html__( 'There is nothing to export.', 'performant-scheduled-prices-for-woocommerce' ) . '</span>';
+		}
+		echo '</div><br class="clear"></div>';
 	}
 
 	/**
