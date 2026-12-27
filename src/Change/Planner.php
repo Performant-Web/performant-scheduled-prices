@@ -202,6 +202,7 @@ final class Planner {
 			// check_item() reads the owner's format; give the price back in it.
 			return Validator::check_item( $id, str_replace( '.', wc_get_price_decimal_separator(), $price ), $run_at, $waiting );
 		}
+		// An empty price lets check_item() report a missing product, so the product error stands without the rule's base error.
 		$checked = Validator::check_item( $id, '', $run_at, $waiting );
 		$empty   = __( 'Enter a new price.', 'performant-scheduled-prices-for-woocommerce' );
 		$errors  = array_values( array_diff( $checked['errors'], array( $empty ) ) );
