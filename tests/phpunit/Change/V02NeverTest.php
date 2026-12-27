@@ -13,6 +13,7 @@ use Performant\ScheduledPrices\Change\Undoer;
 use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Store\ChangeTable;
 use Performant\ScheduledPrices\Tests\Lab\Products;
+use Performant\ScheduledPrices\Tests\Support\Dates;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -20,6 +21,21 @@ use WP_UnitTestCase;
  * Must never 2, 3 and 8 hold for rule, term and file batches (v0.2, PHPUnit v02-never).
  */
 class V02NeverTest extends WP_UnitTestCase {
+
+	/**
+	 * Counter for unique term names.
+	 *
+	 * @var int
+	 */
+	private static $campaigns = 0;
+
+	/**
+	 * A number no earlier term in this run used.
+	 */
+	private static function next_name(): int {
+		++self::$campaigns;
+		return self::$campaigns;
+	}
 
 	/**
 	 * Outside requests seen.
@@ -120,7 +136,7 @@ class V02NeverTest extends WP_UnitTestCase {
 			array(
 				'product_id' => $a,
 				'new_price'  => '12.00',
-				'date'       => '2027-02-01',
+				'date'       => Dates::date( 59 ),
 				'time'       => '09:00',
 			),
 		);
@@ -222,7 +238,7 @@ class V02NeverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A rule item for one product, dated 2027-01-03 09:00.
+	 * A rule item for one product, dated 30 days ahead, 09:00.
 	 *
 	 * @param int $id Product id.
 	 * @return array<string,mixed>
@@ -242,7 +258,7 @@ class V02NeverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A term and one new price, dated 2027-01-03 09:00.
+	 * A term and one new price, dated 30 days ahead, 09:00.
 	 *
 	 * @param int $term Term id.
 	 * @return array<string,mixed>
@@ -254,7 +270,7 @@ class V02NeverTest extends WP_UnitTestCase {
 				'id'       => $term,
 			),
 			'new_price' => '50.00',
-			'date'      => '2027-01-03',
+			'date'      => Dates::date( 30 ),
 			'time'      => '09:00',
 		);
 	}
@@ -268,7 +284,7 @@ class V02NeverTest extends WP_UnitTestCase {
 	private function items_body( array $items ): array {
 		return array(
 			'items' => $items,
-			'date'  => '2027-01-03',
+			'date'  => Dates::date( 30 ),
 			'time'  => '09:00',
 		);
 	}
@@ -309,7 +325,7 @@ class V02NeverTest extends WP_UnitTestCase {
 	 * @return int Term id.
 	 */
 	private function campaign( array $ids ): int {
-		$term = (int) wp_insert_term( 'V02 campaign ' . wp_generate_password( 6, false ), 'product_cat' )['term_id'];
+		$term = (int) wp_insert_term( 'V02 campaign ' . self::next_name(), 'product_cat' )['term_id'];
 		foreach ( $ids as $id ) {
 			wp_set_object_terms( $id, array( $term ), 'product_cat' );
 		}
@@ -324,8 +340,8 @@ class V02NeverTest extends WP_UnitTestCase {
 	 */
 	private function chain( int $id ): array {
 		$steps = array(
-			array( '10.00', '12.00', '2027-02-01 14:00:00' ),
-			array( '12.00', '14.00', '2027-03-01 14:00:00' ),
+			array( '10.00', '12.00', Dates::gmt( Dates::date( 59 ) ) ),
+			array( '12.00', '14.00', Dates::gmt( Dates::date( 88 ) ) ),
 		);
 		$ids   = array();
 		foreach ( $steps as $i => $step ) {
@@ -384,7 +400,7 @@ class V02NeverTest extends WP_UnitTestCase {
 		$req->set_header( 'content-type', 'multipart/form-data; boundary=x' );
 		$req->set_body_params(
 			array(
-				'date' => '2027-01-03',
+				'date' => Dates::date( 30 ),
 				'time' => '09:00',
 			)
 		);

@@ -11,6 +11,7 @@ use Performant\ScheduledPrices\Lifecycle\Installer;
 use Performant\ScheduledPrices\Change\Scheduler;
 use Performant\ScheduledPrices\Store\ChangeTable;
 use Performant\ScheduledPrices\Tests\Lab\Products;
+use Performant\ScheduledPrices\Tests\Support\Dates;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -227,7 +228,7 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		}
 		return array(
 			'items' => $items,
-			'date'  => '2027-01-03',
+			'date'  => Dates::date( 30 ),
 			'time'  => '09:00',
 		);
 	}
@@ -340,7 +341,7 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		$a                         = Products::simple( '10.00' );
 		$b                         = Products::simple( '11.00' );
 		$input                     = $this->body( $this->prices( $a, '12.00', $b, '13.00' ) );
-		$input['items'][1]['date'] = '2027-02-01';
+		$input['items'][1]['date'] = Dates::date( 59 );
 		$input['items'][1]['time'] = '09:00';
 		$preview                   = $this->post( '/preview', $input )->get_data();
 		$input                    += array(
@@ -360,7 +361,7 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 				'order'    => 'ASC',
 			)
 		);
-		$this->assertSame( array( '2027-01-03 14:00:00', '2027-02-01 14:00:00' ), wp_list_pluck( $rows, 'run_at_gmt' ) );
+		$this->assertSame( array( Dates::gmt( Dates::date( 30 ) ), Dates::gmt( Dates::date( 59 ) ) ), wp_list_pluck( $rows, 'run_at_gmt' ) );
 	}
 
 	public function test_multipart_preview_lists_rows_and_stores_nothing() {
@@ -405,7 +406,7 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		$req->set_header( 'content-type', 'multipart/form-data; boundary=x' );
 		$req->set_body_params(
 			array(
-				'date' => '2027-01-03',
+				'date' => Dates::date( 30 ),
 				'time' => '09:00',
 			)
 		);
