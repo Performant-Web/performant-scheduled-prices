@@ -102,6 +102,17 @@ class NoOutsideCallsV02Test extends WP_UnitTestCase {
 		$this->export( Exporter::LOG );
 	}
 
+	public function test_the_request_spy_counts_and_blocks_a_direct_outside_request() {
+		try {
+			$result = wp_remote_get( 'https://example.org/' );
+			$this->assertInstanceOf( \WP_Error::class, $result );
+			$this->assertSame( 1, $this->http_calls );
+		} finally {
+			// tear_down expects zero; this test made one on purpose.
+			$this->http_calls = 0;
+		}
+	}
+
 	/**
 	 * Write one export to a memory stream, as ExportAction does for the download.
 	 *

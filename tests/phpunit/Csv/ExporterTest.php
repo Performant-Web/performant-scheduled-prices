@@ -146,17 +146,17 @@ class ExporterTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->rows( $text ) );
 	}
 
-	public function test_unknown_list_throws_and_filename_names_the_list() {
-		$this->expectException( InvalidArgumentException::class );
-		try {
-			$this->assertMatchesRegularExpression( '/^scheduled-prices-log-\d{4}-\d{2}-\d{2}\.csv$/', Exporter::filename( 'log' ) );
-			$this->assertMatchesRegularExpression( '/^scheduled-prices-pending-\d{4}-\d{2}-\d{2}\.csv$/', Exporter::filename( 'pending' ) );
-		} finally {
-			$this->export( 'nope' );
-		}
+	public function test_filename_names_the_list() {
+		$this->assertMatchesRegularExpression( '/^scheduled-prices-log-\d{4}-\d{2}-\d{2}\.csv$/', Exporter::filename( 'log' ) );
+		$this->assertMatchesRegularExpression( '/^scheduled-prices-pending-\d{4}-\d{2}-\d{2}\.csv$/', Exporter::filename( 'pending' ) );
 	}
 
-	public function test_ten_thousand_log_rows_take_at_most_two_queries_a_page() {
+	public function test_unknown_list_throws() {
+		$this->expectException( InvalidArgumentException::class );
+		$this->export( 'nope' );
+	}
+
+	public function test_ten_thousand_log_rows_take_one_query_a_page_and_one_more() {
 		global $wpdb;
 		$table = Installer::table();
 		for ( $b = 0; $b < 10; $b++ ) {
@@ -173,7 +173,12 @@ class ExporterTest extends WP_UnitTestCase {
 		$count              = Exporter::write( $h, 'log' );
 		$selects            = array_filter( $wpdb->queries, static fn( $q ) => false !== strpos( $q[0], $table ) );
 
+		// The page size is pinned here, not read from ChangeTable: a budget that follows the constant would move with a halved page size and never fail.
+		$this->assertSame( 500, ChangeTable::EXPORT_PAGE_SIZE, 'The page size changed; check the query budget below still means what it says.' );
+		// One query per page, plus the empty page that ends the loop.
+		$budget = (int) ceil( 10000 / 500 ) + 1;
 		$this->assertSame( 10000, $count );
-		$this->assertLessThanOrEqual( 40, count( $selects ), count( $selects ) . ' queries for 20 pages' );
+		$this->assertGreaterThanOrEqual( 1, count( $selects ), 'The counter saw no queries on our table.' );
+		$this->assertLessThanOrEqual( $budget, count( $selects ), count( $selects ) . ' queries; the budget is ' . $budget . '.' );
 	}
 }
