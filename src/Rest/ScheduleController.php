@@ -12,6 +12,7 @@ use Performant\ScheduledPrices\Change\Planner;
 use Performant\ScheduledPrices\Change\RuleCalculator;
 use Performant\ScheduledPrices\Change\Scheduler;
 use Performant\ScheduledPrices\Change\Validator;
+use Performant\ScheduledPrices\Csv\Importer;
 use Performant\ScheduledPrices\Store\ChangeTable;
 use WP_Error;
 use WP_REST_Request;
@@ -167,6 +168,16 @@ final class ScheduleController {
 	public static function preview( WP_REST_Request $request ) {
 		$items    = (array) $request->get_param( 'items' );
 		$left_out = array();
+		$refused  = null;
+		$files    = $request->get_file_params();
+		if ( ! empty( $files['file'] ) ) {
+			$imported = self::imported( (array) $files['file'] );
+			if ( is_wp_error( $imported ) ) {
+				return self::with_status( $imported, 400 );
+			}
+			$items   = $imported['items'];
+			$refused = $imported['refused'];
+		}
 		if ( $request->get_param( 'term' ) ) {
 			$campaign = self::campaign_items( $request );
 			if ( is_wp_error( $campaign ) ) {
@@ -187,7 +198,25 @@ final class ScheduleController {
 		if ( $request->get_param( 'term' ) ) {
 			$preview['left_out'] = $left_out;
 		}
+		if ( null !== $refused ) {
+			$preview['refused'] = $refused;
+		}
 		return new WP_REST_Response( $preview, 200 );
+	}
+
+	/**
+	 * Read an uploaded file in place; it is never moved or stored.
+	 *
+	 * @param array<string, mixed> $file One entry of $_FILES.
+	 * @return array{items: array<int, array<string, mixed>>, refused: array<int, array<string, mixed>>}|WP_Error
+	 */
+	private static function imported( array $file ) {
+		$path = (string) ( $file['tmp_name'] ?? '' );
+		// The filter lets tests stand in for PHP's upload check; nothing else should use it.
+		if ( '' === $path || ! apply_filters( 'perfsp_is_uploaded_file', is_uploaded_file( $path ), $path ) ) {
+			return new WP_Error( 'perfsp_import_refused', __( 'This doesn\'t look like a CSV file.', 'performant-scheduled-prices-for-woocommerce' ) );
+		}
+		return Importer::read( $path, (int) ( $file['size'] ?? 0 ) );
 	}
 
 	/**
@@ -403,6 +432,14 @@ final class ScheduleController {
 					'minimum' => 1,
 				),
 				$key         => $schema,
+				'date'       => array(
+					'type'    => 'string',
+					'pattern' => '^\d{4}-\d{2}-\d{2}$',
+				),
+				'time'       => array(
+					'type'    => 'string',
+					'pattern' => '^\d{2}:\d{2}$',
+				),
 			),
 		);
 	}

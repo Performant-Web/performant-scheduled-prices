@@ -137,6 +137,62 @@ class PlannerTest extends WP_UnitTestCase {
 		$this->assertTrue( $marked['rows'][1]['changed'] );
 	}
 
+	public function test_rows_with_two_times_give_a_between_line() {
+		list( $a, $b ) = Products::batch( 2 );
+		$items         = array(
+			$this->item( $a, '20.00' ),
+			$this->item( $b, '21.00' ) + array(
+				'date' => '2027-02-01',
+				'time' => '09:00',
+			),
+		);
+		$p             = Planner::preview( $items, '2027-01-03', '09:00', null, $this->now() );
+		$this->assertSame( '2 products change between 3 Jan 2027, 09:00 and 1 Feb 2027, 09:00', $p['summary'] );
+		$this->assertSame( '2027-02-01 14:00:00', $p['rows'][1]['run_at_gmt'] );
+		$this->assertSame( '2027-01-03 14:00:00', $p['rows'][0]['run_at_gmt'] );
+	}
+
+	public function test_a_row_with_a_past_time_is_refused_alone() {
+		list( $a, $b ) = Products::batch( 2 );
+		$items         = array(
+			$this->item( $a, '20.00' ) + array(
+				'date' => '2020-01-01',
+				'time' => '09:00',
+			),
+			$this->item( $b, '21.00' ),
+		);
+		$p             = Planner::preview( $items, '2027-01-03', '09:00', null, $this->now() );
+		$this->assertSame( array( 'Choose a time in the future.' ), $p['rows'][0]['errors'] );
+		$this->assertSame( array(), $p['rows'][1]['errors'] );
+	}
+
+	public function test_same_product_at_the_same_time_is_refused() {
+		$id    = Products::simple( '10.00' );
+		$items = array( $this->item( $id, '20.00' ), $this->item( $id, '30.00' ) );
+		$p     = Planner::preview( $items, '2027-01-03', '09:00', null, $this->now() );
+		$this->assertSame( array(), $p['rows'][0]['errors'] );
+		$this->assertSame( array( 'Listed twice in this batch.' ), $p['rows'][1]['errors'] );
+	}
+
+	public function test_same_product_a_day_later_is_chained() {
+		$id    = Products::simple( '10.00' );
+		$items = array(
+			$this->item( $id, '30.00' ) + array(
+				'date' => '2027-01-04',
+				'time' => '09:00',
+			),
+			$this->item( $id, '20.00' ),
+		);
+		$p     = Planner::preview( $items, '2027-01-03', '09:00', null, $this->now() );
+		$this->assertSame( array(), $p['rows'][0]['errors'] );
+		$this->assertSame( array(), $p['rows'][1]['errors'] );
+		$this->assertSame( '10.00', $p['rows'][1]['old_price'] );
+		$this->assertSame( '20.00', $p['rows'][0]['old_price'] );
+		$this->assertTrue( $p['rows'][0]['chained'] );
+		$marked = Planner::mark_changed( $p, array( $id => '10.00' ) );
+		$this->assertFalse( $marked['rows'][0]['changed'] );
+	}
+
 	private function item( int $id, string $price ): array {
 		return array(
 			'product_id' => $id,

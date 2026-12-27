@@ -46,7 +46,7 @@ final class Planner {
 		}
 
 		$run_at   = $utc->format( 'Y-m-d H:i:s' );
-		$rows     = self::rows( $items, $run_at );
+		$rows     = self::rows( $items, $run_at, $now );
 		$valid    = array_values( array_filter( $rows, static fn( array $row ): bool => ! $row['errors'] ) );
 		$batch_id = $batch_id ?? wp_generate_password( 32, false, false );
 
@@ -55,7 +55,7 @@ final class Planner {
 			'run_at_gmt'  => $run_at,
 			'store_tz'    => StoreTime::zone_name(),
 			'when'        => StoreTime::when_with_offset( $run_at ),
-			'summary'     => self::summary( count( $valid ), $run_at ),
+			'summary'     => self::summary( $valid ),
 			'valid_count' => count( $valid ),
 			'rows'        => $rows,
 			'token'       => self::sign( $batch_id, $run_at, $valid ),
@@ -75,6 +75,7 @@ final class Planner {
 				'product_id' => (int) ( $row['product_id'] ?? 0 ),
 				'old_price'  => (string) ( $row['old_price'] ?? '' ),
 				'new_price'  => (string) ( $row['new_price'] ?? '' ),
+				'run_at_gmt' => (string) ( $row['run_at_gmt'] ?? '' ),
 			);
 		}
 		$expected = self::sign( (string) ( $preview_input['batch_id'] ?? '' ), (string) ( $preview_input['run_at_gmt'] ?? '' ), $rows );
@@ -91,6 +92,10 @@ final class Planner {
 	public static function mark_changed( array $preview, array $shown_old_prices ): array {
 		foreach ( $preview['rows'] as $i => $row ) {
 			$id = $row['product_id'];
+			// A chained row's old price is the earlier row's new price, not what the owner saw.
+			if ( ! empty( $row['chained'] ) ) {
+				continue;
+			}
 			if ( isset( $shown_old_prices[ $id ] ) ) {
 				$preview['rows'][ $i ]['changed'] = (string) $shown_old_prices[ $id ] !== $row['old_price'];
 			}
@@ -99,30 +104,79 @@ final class Planner {
 	}
 
 	/**
-	 * One row per item, in order.
+	 * One row per item, in order. Rows of one product are checked in time order, so a later one chains on an earlier one.
 	 *
-	 * @param array<int, array<string, mixed>> $items  The items.
+	 * @param array<int, array<string, mixed>> $items  The items; each may carry its own date and time.
 	 * @param string                           $run_at UTC time of the batch.
+	 * @param ?DateTimeImmutable               $now    Defaults to the current time.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function rows( array $items, string $run_at ): array {
-		$ids     = array_map( static fn( $item ): int => (int) $item['product_id'], $items );
-		$waiting = ChangeTable::waiting_for_many( $ids );
-		$seen    = array();
-		$rows    = array();
-		foreach ( array_values( $items ) as $i => $item ) {
-			$checked = self::check( $ids[ $i ], $item, $run_at, $waiting );
-			$row     = self::row( $ids[ $i ], $checked );
-			if ( isset( $item['rule'] ) ) {
-				$row['rule'] = $item['rule'];
+	private static function rows( array $items, string $run_at, ?DateTimeImmutable $now ): array {
+		$items    = array_values( $items );
+		$ids      = array_map( static fn( $item ): int => (int) $item['product_id'], $items );
+		$original = ChangeTable::waiting_for_many( $ids );
+		$waiting  = $original;
+		$times    = array();
+		$problems = array();
+		foreach ( $items as $i => $item ) {
+			list( $times[ $i ], $problems[ $i ] ) = self::item_time( $item, $run_at, $now );
+		}
+		$order = array_keys( $items );
+		usort( $order, static fn( int $a, int $b ): int => array( $times[ $a ], $a ) <=> array( $times[ $b ], $b ) );
+		$taken = array();
+		$rows  = array();
+		foreach ( $order as $i ) {
+			$id      = $ids[ $i ];
+			$at      = $times[ $i ];
+			$key     = $id . '|' . $at;
+			$twice   = isset( $taken[ $key ] );
+			$checked = self::check( $id, $items[ $i ], $at, $twice ? $original : $waiting );
+			$row     = self::row( $id, $checked );
+			if ( isset( $items[ $i ]['rule'] ) ) {
+				$row['rule'] = $items[ $i ]['rule'];
 			}
-			if ( isset( $seen[ $ids[ $i ] ] ) ) {
+			$row['run_at_gmt'] = $at;
+			$row['when']       = StoreTime::when( $at );
+			$row['chained']    = ! $twice && ( $waiting[ $id ] ?? null ) !== ( $original[ $id ] ?? null );
+			$row['errors']     = array_merge( $row['errors'], $problems[ $i ] );
+			if ( $twice ) {
 				$row['errors'][] = __( 'Listed twice in this batch.', 'performant-scheduled-prices-for-woocommerce' );
 			}
-			$seen[ $ids[ $i ] ] = true;
-			$rows[]             = $row;
+			$taken[ $key ] = true;
+			if ( ! $row['errors'] ) {
+				$waiting[ $id ] = array(
+					'status'     => ChangeTable::PENDING,
+					'new_price'  => $row['new_price'],
+					'run_at_gmt' => $at,
+				);
+			}
+			$rows[ $i ] = $row;
 		}
-		return $rows;
+		ksort( $rows );
+		return array_values( $rows );
+	}
+
+	/**
+	 * The UTC time of one item: its own date and time, else the batch's.
+	 *
+	 * @param array<string, mixed> $item   The item.
+	 * @param string               $run_at UTC time of the batch.
+	 * @param ?DateTimeImmutable   $now    Defaults to the current time.
+	 * @return array{0: string, 1: string[]} The time and its problems.
+	 */
+	private static function item_time( array $item, string $run_at, ?DateTimeImmutable $now ): array {
+		if ( ! isset( $item['date'] ) ) {
+			return array( $run_at, array() );
+		}
+		$utc = StoreTime::to_utc( (string) $item['date'], (string) ( $item['time'] ?? '' ) );
+		if ( ! is_wp_error( $utc ) ) {
+			$future = StoreTime::check_future( $utc, $now );
+			$utc    = is_wp_error( $future ) ? $future : $utc;
+		}
+		if ( is_wp_error( $utc ) ) {
+			return array( $run_at, array( $utc->get_error_message() ) );
+		}
+		return array( $utc->format( 'Y-m-d H:i:s' ), array() );
 	}
 
 	/**
@@ -193,18 +247,29 @@ final class Planner {
 	/**
 	 * The count line.
 	 *
-	 * @param int    $count  Rows that can change.
-	 * @param string $run_at UTC time.
+	 * @param array<int, array<string, mixed>> $valid Rows that can change.
 	 */
-	private static function summary( int $count, string $run_at ): string {
+	private static function summary( array $valid ): string {
+		$count = count( $valid );
 		if ( 0 === $count ) {
 			return __( 'No product can change: fix the rows marked.', 'performant-scheduled-prices-for-woocommerce' );
+		}
+		$times = array_unique( array_column( $valid, 'run_at_gmt' ) );
+		sort( $times );
+		if ( count( $times ) > 1 ) {
+			return sprintf(
+				/* translators: 1: number of products, 2: first date and time, 3: last date and time */
+				_n( '%1$s product changes between %2$s and %3$s', '%1$s products change between %2$s and %3$s', $count, 'performant-scheduled-prices-for-woocommerce' ),
+				number_format_i18n( $count ),
+				StoreTime::when( $times[0] ),
+				StoreTime::when( $times[ count( $times ) - 1 ] )
+			);
 		}
 		return sprintf(
 			/* translators: 1: number of products, 2: date and time */
 			_n( '%1$s product changes on %2$s', '%1$s products change on %2$s', $count, 'performant-scheduled-prices-for-woocommerce' ),
 			number_format_i18n( $count ),
-			StoreTime::when( $run_at )
+			StoreTime::when( $times[0] )
 		);
 	}
 
@@ -218,7 +283,8 @@ final class Planner {
 	private static function sign( string $batch_id, string $run_at, array $rows ): string {
 		$list = array();
 		foreach ( $rows as $row ) {
-			$list[] = array( (int) $row['product_id'], (string) $row['old_price'], (string) $row['new_price'] );
+			$at     = (string) ( $row['run_at_gmt'] ?? '' );
+			$list[] = array( (int) $row['product_id'], (string) $row['old_price'], (string) $row['new_price'], '' === $at ? $run_at : $at );
 		}
 		return hash_hmac( 'sha256', (string) wp_json_encode( array( $batch_id, $run_at, $list ) ), wp_salt( 'auth' ) );
 	}

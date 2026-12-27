@@ -336,6 +336,92 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->post( '/preview', $body )->get_status() );
 	}
 
+	public function test_confirm_stores_each_rows_own_time() {
+		$a                         = Products::simple( '10.00' );
+		$b                         = Products::simple( '11.00' );
+		$input                     = $this->body( $this->prices( $a, '12.00', $b, '13.00' ) );
+		$input['items'][1]['date'] = '2027-02-01';
+		$input['items'][1]['time'] = '09:00';
+		$preview                   = $this->post( '/preview', $input )->get_data();
+		$input                    += array(
+			'batch_id' => $preview['batch_id'],
+			'token'    => $preview['token'],
+			'shown'    => array(
+				$a => '10.00',
+				$b => '11.00',
+			),
+		);
+		$res                       = $this->post( '/batches', $input );
+		$this->assertSame( 201, $res->get_status() );
+		$rows = ChangeTable::query(
+			array(
+				'statuses' => array( ChangeTable::PENDING ),
+				'orderby'  => 'run_at_gmt',
+				'order'    => 'ASC',
+			)
+		);
+		$this->assertSame( array( '2027-01-03 14:00:00', '2027-02-01 14:00:00' ), wp_list_pluck( $rows, 'run_at_gmt' ) );
+	}
+
+	public function test_multipart_preview_lists_rows_and_stores_nothing() {
+		$a    = Products::simple( '10.00' );
+		$b    = Products::simple( '11.00' );
+		$path = wp_tempnam( 'perfsp-csv' );
+		file_put_contents( $path, "product,new_price\n$a,12.00\n$b,abc\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		add_filter( 'perfsp_is_uploaded_file', '__return_true' );
+		$uploads = wp_get_upload_dir()['basedir'];
+		$files   = is_dir( $uploads ) ? count( (array) glob( $uploads . '/*' ) ) : 0;
+		$options = wp_load_alloptions();
+		$res     = $this->upload( $path );
+		$this->assertSame( 200, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertCount( 1, $data['rows'] );
+		$this->assertCount( 1, $data['refused'] );
+		$this->assertSame( 0, $this->stored() );
+		$this->assertSame( array_keys( $options ), array_keys( wp_load_alloptions() ) );
+		$this->assertSame( $files, is_dir( $uploads ) ? count( (array) glob( $uploads . '/*' ) ) : 0 );
+		$this->assertFileExists( $path );
+		wp_delete_file( $path );
+	}
+
+	public function test_a_path_that_was_not_uploaded_is_refused_and_a_subscriber_gets_403() {
+		$a    = Products::simple();
+		$path = wp_tempnam( 'perfsp-csv' );
+		file_put_contents( $path, "product,new_price\n$a,12.00\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$this->assertSame( 400, $this->upload( $path )->get_status() );
+		add_filter( 'perfsp_is_uploaded_file', '__return_true' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->upload( $path )->get_status() );
+		wp_delete_file( $path );
+	}
+
+	/**
+	 * POST /preview as multipart with a file.
+	 *
+	 * @param string $path The temporary file.
+	 */
+	private function upload( string $path ) {
+		$req = new WP_REST_Request( 'POST', '/performant-scheduled-prices/v1/preview' );
+		$req->set_header( 'content-type', 'multipart/form-data; boundary=x' );
+		$req->set_body_params(
+			array(
+				'date' => '2027-01-03',
+				'time' => '09:00',
+			)
+		);
+		$req->set_file_params(
+			array(
+				'file' => array(
+					'name'     => 'prices.csv',
+					'tmp_name' => $path,
+					'size'     => (int) filesize( $path ),
+					'error'    => 0,
+				),
+			)
+		);
+		return rest_do_request( $req );
+	}
+
 	private function get_route( string $route, array $params ) {
 		$req = new WP_REST_Request( 'GET', '/performant-scheduled-prices/v1' . $route );
 		$req->set_query_params( $params );
