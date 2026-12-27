@@ -409,7 +409,7 @@ Install creates the table and the nightly event. Upgrade runs `dbDelta` by `perf
 9. Whether the stored user id of whoever scheduled a change needs a privacy exporter and eraser row: provisionally yes (#40, `Privacy\Tools`); Mike reviews at the release gate.
 10. **v0.2.** Whether the closest competitor's chain of prices handles a skipped earlier change the way F10 does: its page does not say; unknown, not copied.
 11. **v0.2.** Rounding of percentage results: WooCommerce's rounding to the store's price decimals is the starting point; whether owners want price endings such as `.99` is not measured and is not in v0.2.
-12. **v0.2.** The 200-row and 1 MB limits for a category, a file and a preview are starting points; the developer measures them (§10).
+12. **v0.2.** The 200-row and 1 MB limits for a category, a file and a preview are starting points; the developer measures them (§10). Measured: a 200-row file preview in 0.10 s and a 200-row category preview in 0.14 s on the dev stack (`V02BudgetTest` timings, PHPUnit run of 2026-12-27). Both are far under PHP's 30 s limit, so no limit changes.
 13. **v0.2.** Whether Action Scheduler handles many actions for one product in one minute without delay: the developer tests with the `chain` test.
 14. **v0.2.** Whether spreadsheet programs on the owners' side open the export with the right encoding; the file is UTF-8 with a byte order mark as a starting point, to verify.
 
