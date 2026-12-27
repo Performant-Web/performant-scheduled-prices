@@ -7,6 +7,8 @@
 
 namespace Performant\ScheduledPrices\Tests\Change;
 
+use ActionScheduler;
+use ActionScheduler_Store;
 use Performant\ScheduledPrices\Change\Applier;
 use Performant\ScheduledPrices\Change\Canceller;
 use Performant\ScheduledPrices\Change\Scheduler;
@@ -92,6 +94,31 @@ class ChainApplyTest extends WP_UnitTestCase {
 		$this->assertSame( '14.00', wc_get_product( $id )->get_regular_price() );
 	}
 
+	/**
+	 * The put-back runs inside the action for the same change, so that action is still in-progress when
+	 * Action Scheduler is asked for a new unique one. The runner claims the action first, as on a live site.
+	 */
+	public function test_the_put_back_gets_a_new_action_when_the_runner_runs_the_second_change() {
+		$id        = Products::simple( '10.00' );
+		$ids       = $this->chain( $id );
+		$b         = $ids[1];
+		$action_id = $this->pending_action_id( $b );
+		$seen      = null;
+		$record    = static function () use ( &$seen, $action_id ) {
+			$seen = ActionScheduler::store()->get_status( $action_id );
+		};
+		add_action( Scheduler::HOOK, $record, 1 );
+
+		ActionScheduler::runner()->process_action( $action_id, 'test' );
+		remove_action( Scheduler::HOOK, $record, 1 );
+
+		$this->assertSame( ActionScheduler_Store::STATUS_RUNNING, $seen, 'The action must be in-progress while the put-back runs.' );
+		$this->assertSame( 'pending', ChangeTable::get( $b )['status'] );
+		$this->assertTrue( (bool) as_has_scheduled_action( Scheduler::HOOK, array( $b ), Scheduler::GROUP ) );
+		$this->assertNotSame( $action_id, $this->pending_action_id( $b ), 'The new action must be a new row, not the one that ran.' );
+		$this->assertSame( '10.00', wc_get_product( $id )->get_regular_price() );
+	}
+
 	public function test_undo_of_the_first_is_refused_after_the_second_applied() {
 		$id  = Products::simple( '10.00' );
 		$ids = $this->chain( $id );
@@ -158,6 +185,23 @@ class ChainApplyTest extends WP_UnitTestCase {
 			as_schedule_single_action( strtotime( $step[2] . ' UTC' ), Scheduler::HOOK, array( $row ), Scheduler::GROUP, true );
 		}
 		return $ids;
+	}
+
+	/**
+	 * The id of the pending Action Scheduler action for one change row.
+	 *
+	 * @param int $change_id The row id.
+	 */
+	private function pending_action_id( int $change_id ): int {
+		$ids = ActionScheduler::store()->query_actions(
+			array(
+				'hook'   => Scheduler::HOOK,
+				'args'   => array( $change_id ),
+				'group'  => Scheduler::GROUP,
+				'status' => ActionScheduler_Store::STATUS_PENDING,
+			)
+		);
+		return (int) $ids[0];
 	}
 
 	private function drop_table(): void {

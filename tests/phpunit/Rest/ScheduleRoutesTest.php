@@ -148,6 +148,7 @@ class ScheduleRoutesTest extends WP_UnitTestCase {
 		$this->assertTrue( $data['data']['preview']['rows'][0]['changed'] );
 		$this->assertSame( 0, $this->stored() );
 	}
+
 	public function test_a_rule_item_previews_and_an_unknown_rule_type_is_400() {
 		$a    = Products::simple( '10.00' );
 		$body = $this->body( array() );
