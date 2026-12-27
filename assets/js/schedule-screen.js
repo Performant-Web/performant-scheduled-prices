@@ -9,6 +9,8 @@
 
 	const batch = []; // { id, name, regular, sale, price }
 	const rule = { type: '', value: '' }; // one rule for the batch; a row with no price takes it (F11)
+	let term = null; // { taxonomy, id, name }: a category or tag stands in for the batch (F12)
+	let ticked = {}; // product id => whether the owner left the row ticked in a term preview
 	let preview = null;
 	let shown = {};
 	let timer = null;
@@ -73,9 +75,16 @@
 		return '' !== item.price.trim() || ruleReady();
 	}
 
+	function termReady() {
+		return rule.type
+			? ruleReady()
+			: '' !== $( 'perfsp-term-price' ).value.trim();
+	}
+
 	function updatePreviewButton() {
-		$( 'perfsp-preview' ).disabled =
-			! batch.length || ! batch.every( rowReady );
+		$( 'perfsp-preview' ).disabled = term
+			? ! termReady()
+			: ! batch.length || ! batch.every( rowReady );
 	}
 
 	function renderBatch() {
@@ -114,7 +123,7 @@
 				] )
 			);
 		} );
-		table.hidden = ! batch.length;
+		table.hidden = ! batch.length || !! term;
 		updatePreviewButton();
 	}
 
@@ -175,13 +184,13 @@
 	}
 
 	function search() {
-		const term = $( 'perfsp-search' ).value.trim();
-		if ( term.length < 2 ) {
+		const query = $( 'perfsp-search' ).value.trim();
+		if ( query.length < 2 ) {
 			renderResults( null );
 			return;
 		}
 		apiFetch( {
-			path: base + '/products?search=' + encodeURIComponent( term ),
+			path: base + '/products?search=' + encodeURIComponent( query ),
 		} )
 			.then( renderResults )
 			.catch( ( error ) => fail( error, search ) );
@@ -199,15 +208,91 @@
 		};
 	}
 
+	function when() {
+		return {
+			date: $( 'perfsp-date' ).value,
+			time: $( 'perfsp-time' ).value,
+		};
+	}
+
 	function payload( extra ) {
 		return Object.assign(
-			{
-				items: batch.map( itemPayload ),
-				date: $( 'perfsp-date' ).value,
-				time: $( 'perfsp-time' ).value,
-			},
+			{ items: batch.map( itemPayload ) },
+			when(),
 			extra
 		);
+	}
+
+	// One price or the rule, never both: the same for every product of the term.
+	function termItem( productId ) {
+		if ( rule.type ) {
+			return {
+				product_id: productId,
+				rule: { type: rule.type, value: rule.value.trim() },
+			};
+		}
+		return {
+			product_id: productId,
+			new_price: $( 'perfsp-term-price' ).value.trim(),
+		};
+	}
+
+	function termPayload() {
+		const body = Object.assign(
+			{ term: { taxonomy: term.taxonomy, id: term.id } },
+			when()
+		);
+		const item = termItem( 0 );
+		return Object.assign( body, {
+			new_price: item.new_price,
+			rule: item.rule,
+		} );
+	}
+
+	function leftOutLine( data ) {
+		const list = data.left_out || [];
+		if ( ! list.length ) {
+			return null;
+		}
+		const total = list.reduce( ( sum, entry ) => sum + entry.count, 0 );
+		const parts = list.map( ( entry ) => entry.count + ' ' + entry.reason );
+		return el( 'p', {
+			id: 'perfsp-left-out',
+			textContent: text.leftOut
+				.replace( '%1$s', total )
+				.replace( '%2$s', parts.join( ', ' ) ),
+		} );
+	}
+
+	function tickedRows() {
+		return preview.rows.filter(
+			( row ) => ! row.errors.length && ticked[ row.product_id ]
+		);
+	}
+
+	function updateCount() {
+		const all = preview.rows.filter( ( row ) => ! row.errors.length );
+		const count = tickedRows().length;
+		$( 'perfsp-count' ).textContent = text.ticked
+			.replace( '%1$s', count )
+			.replace( '%2$s', all.length );
+		$( 'perfsp-confirm' ).disabled = ! count;
+	}
+
+	function tickCell( row ) {
+		if ( row.errors.length ) {
+			return el( 'td' );
+		}
+		const box = el( 'input', {
+			type: 'checkbox',
+			checked: !! ticked[ row.product_id ],
+		} );
+		box.setAttribute( 'aria-label', text.include + ': ' + row.name );
+		box.addEventListener( 'change', () => {
+			ticked[ row.product_id ] = box.checked;
+			updateCount();
+		} );
+		return el( 'td', {}, [ box ] );
 	}
 
 	function renderPreview( data ) {
@@ -216,6 +301,17 @@
 		panel.textContent = '';
 		panel.appendChild( el( 'h2', { textContent: data.summary } ) );
 		panel.appendChild( el( 'p', { textContent: data.when } ) );
+		const out = term ? leftOutLine( data ) : null;
+		if ( out ) {
+			panel.appendChild( out );
+		}
+		if ( term ) {
+			ticked = {};
+			data.rows.forEach( ( row ) => {
+				ticked[ row.product_id ] = ! row.errors.length;
+			} );
+			panel.appendChild( el( 'p', { id: 'perfsp-count' } ) );
+		}
 		const body = el( 'tbody' );
 		data.rows.forEach( ( row ) => {
 			const notes = el( 'td' );
@@ -242,23 +338,25 @@
 					el( 'strong', { textContent: text.changed } )
 				);
 			}
+			const cells = [
+				el( 'td', { textContent: row.name } ),
+				el( 'td', {
+					textContent: row.old_price + ' → ' + row.new_price,
+				} ),
+				notes,
+			];
 			body.appendChild(
-				el( 'tr', {}, [
-					el( 'td', { textContent: row.name } ),
-					el( 'td', {
-						textContent: row.old_price + ' → ' + row.new_price,
-					} ),
-					notes,
-				] )
+				el( 'tr', {}, term ? [ tickCell( row ), ...cells ] : cells )
 			);
 		} );
 		const head = el( 'thead', {}, [
 			el(
 				'tr',
 				{},
-				[ text.product, text.oldNew, text.notes ].map( ( t ) =>
-					el( 'th', { scope: 'col', textContent: t } )
-				)
+				( term
+					? [ text.include, text.product, text.oldNew, text.notes ]
+					: [ text.product, text.oldNew, text.notes ]
+				).map( ( t ) => el( 'th', { scope: 'col', textContent: t } ) )
 			),
 		] );
 		panel.appendChild(
@@ -288,6 +386,9 @@
 		);
 		panel.hidden = false;
 		$( 'perfsp-edit' ).hidden = true;
+		if ( term ) {
+			updateCount();
+		}
 	}
 
 	function backToEdit() {
@@ -307,7 +408,7 @@
 	}
 
 	function doPreview() {
-		if ( ! batch.every( rowReady ) ) {
+		if ( term ? ! termReady() : ! batch.every( rowReady ) ) {
 			show( text.needPrice, 'error' );
 			return;
 		}
@@ -319,7 +420,7 @@
 		apiFetch( {
 			path: base + '/preview',
 			method: 'POST',
-			data: payload( {} ),
+			data: term ? termPayload() : payload( {} ),
 		} )
 			.then( showPreview )
 			.catch( ( error ) => fail( error, doPreview ) );
@@ -356,34 +457,132 @@
 		);
 	}
 
-	function confirm() {
-		$( 'perfsp-confirm' ).disabled = true;
-		apiFetch( {
+	function confirmError( error ) {
+		if (
+			error &&
+			'perfsp_stale_preview' === error.code &&
+			error.data &&
+			error.data.preview
+		) {
+			showPreview( error.data.preview );
+			show( error.message, 'warning' );
+			return;
+		}
+		$( 'perfsp-confirm' ).disabled = false;
+		fail( error, confirm );
+	}
+
+	function sendConfirm( token, items ) {
+		const ids = items.map( ( item ) => String( item.product_id ) );
+		const kept = {};
+		Object.keys( shown )
+			.filter( ( id ) => ! term || ids.includes( id ) )
+			.forEach( ( id ) => {
+				kept[ id ] = shown[ id ];
+			} );
+		return apiFetch( {
 			path: base + '/batches',
 			method: 'POST',
-			data: payload( {
+			data: Object.assign( { items }, when(), {
 				batch_id: preview.batch_id,
-				token: preview.token,
-				shown,
+				token,
+				shown: kept,
 			} ),
 		} )
 			.then( done )
-			.catch( ( error ) => {
-				if (
-					error &&
-					'perfsp_stale_preview' === error.code &&
-					error.data &&
-					error.data.preview
-				) {
-					showPreview( error.data.preview );
-					show( error.message, 'warning' );
-					return;
-				}
-				$( 'perfsp-confirm' ).disabled = false;
-				fail( error, confirm );
-			} );
+			.catch( confirmError );
 	}
 
+	function confirm() {
+		$( 'perfsp-confirm' ).disabled = true;
+		if ( ! term ) {
+			sendConfirm( preview.token, batch.map( itemPayload ) );
+			return;
+		}
+		const items = tickedRows().map( ( row ) => termItem( row.product_id ) );
+		const valid = preview.rows.filter( ( row ) => ! row.errors.length );
+		if ( items.length === valid.length ) {
+			sendConfirm( preview.token, items );
+			return;
+		}
+		// The token covers the rows previewed, so leaving some out needs a fresh preview of the rest (nothing is stored).
+		apiFetch( {
+			path: base + '/preview',
+			method: 'POST',
+			data: Object.assign(
+				{ items, batch_id: preview.batch_id },
+				when()
+			),
+		} )
+			.then( ( data ) => sendConfirm( data.token, items ) )
+			.catch( confirmError );
+	}
+
+	function renderTerms( found ) {
+		const box = $( 'perfsp-term-results' );
+		box.textContent = '';
+		if ( ! found ) {
+			return;
+		}
+		if ( ! found.length ) {
+			box.appendChild( el( 'p', { textContent: text.noTerms } ) );
+			return;
+		}
+		const list = el( 'ul' );
+		found.forEach( ( match ) => {
+			const line = text.termLine
+				.replace( '%1$s', match.name )
+				.replace( '%2$s', text.termKinds[ match.taxonomy ] )
+				.replace( '%3$s', match.count );
+			list.appendChild(
+				el( 'li', { textContent: line + ' ' }, [
+					el( 'button', {
+						type: 'button',
+						className: 'button',
+						textContent: text.choose,
+						onclick: () => chooseTerm( match ),
+					} ),
+				] )
+			);
+		} );
+		box.appendChild( list );
+	}
+
+	function setTerm( chosen ) {
+		term = chosen;
+		$( 'perfsp-term-chosen' ).hidden = ! term;
+		$( 'perfsp-term-name' ).textContent = term ? term.name : '';
+		$( 'perfsp-term-results' ).textContent = '';
+		$( 'perfsp-term-search' ).value = '';
+		renderBatch();
+	}
+
+	function chooseTerm( chosen ) {
+		$( 'perfsp-results' ).textContent = '';
+		$( 'perfsp-search' ).value = '';
+		setTerm( chosen );
+	}
+
+	function searchTerms() {
+		const value = $( 'perfsp-term-search' ).value.trim();
+		if ( value.length < 2 ) {
+			renderTerms( null );
+			return;
+		}
+		apiFetch( {
+			path: base + '/terms?search=' + encodeURIComponent( value ),
+		} )
+			.then( renderTerms )
+			.catch( ( error ) => fail( error, searchTerms ) );
+	}
+
+	let termTimer = null;
+	$( 'perfsp-term-search' ).addEventListener( 'input', () => {
+		clearTimeout( termTimer );
+		termTimer = setTimeout( searchTerms, 300 );
+	} );
+	$( 'perfsp-term-clear' ).addEventListener( 'click', () => setTerm( null ) );
+	$( 'perfsp-term-price' ).addEventListener( 'input', updatePreviewButton );
 	$( 'perfsp-search' ).addEventListener( 'input', () => {
 		clearTimeout( timer );
 		timer = setTimeout( search, 300 );
