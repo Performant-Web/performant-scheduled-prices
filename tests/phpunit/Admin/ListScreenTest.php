@@ -58,6 +58,23 @@ class ListScreenTest extends WP_UnitTestCase {
 		ListScreen::render();
 	}
 
+	public function test_each_tab_links_to_its_export_when_it_has_rows_and_disables_it_when_empty() {
+		ChangeTable::insert( $this->change() );
+		$html = $this->render( array() );
+		$this->assertMatchesRegularExpression( '/<a class="button" href="[^"]*list=pending[^"]*_wpnonce=/', $html );
+		$this->assertStringNotContainsString( 'There is nothing to export.', $html );
+
+		$id = ChangeTable::insert( $this->change() );
+		ChangeTable::transition( $id, 'pending', 'applying' );
+		ChangeTable::transition( $id, 'applying', 'applied' );
+		$this->assertMatchesRegularExpression( '/<a class="button" href="[^"]*list=log[^"]*_wpnonce=/', $this->render( array( 'tab' => 'log' ) ) );
+
+		$empty = $this->render( array( 'tab' => 'log' ), true );
+		$this->assertStringContainsString( '<button type="button" class="button" disabled>Export CSV</button>', $empty );
+		$this->assertStringContainsString( 'There is nothing to export.', $empty );
+		$this->assertStringContainsString( 'There is nothing to export.', $this->render( array() ) );
+	}
+
 	public function test_without_woocommerce_the_page_says_how_many_changes_are_waiting() {
 		global $wp_filter;
 		unset( $wp_filter['perfsp_apply_change'] );
