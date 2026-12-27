@@ -29,6 +29,8 @@ const channel = process.env.PERFCRON_BROWSER_CHANNEL ?? 'chrome';
 
 export default defineConfig( {
 	testDir: './tests/e2e',
+	// Baselines sit flat in tests/e2e/<spec>-snapshots/, also for specs in org/: the baseline workflow takes only that path.
+	snapshotPathTemplate: '{snapshotDir}/{testFileName}-snapshots/{arg}{-projectName}{-platform}{ext}',
 	outputDir: path.join( process.env.WP_ARTIFACTS_PATH, 'test-results' ),
 	reporter: process.env.CI
 		? [ [ 'github' ], [ 'list' ], [ 'html', { open: 'never', outputFolder: path.join( process.env.WP_ARTIFACTS_PATH, 'playwright-report' ) } ] ]
