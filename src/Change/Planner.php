@@ -22,11 +22,11 @@ final class Planner {
 	/**
 	 * Build the preview for a list of products and prices at one time.
 	 *
-	 * @param array<int, array{product_id: int, new_price: string}> $items    As the owner typed them.
-	 * @param string                                                $date     Y-m-d in store time.
-	 * @param string                                                $time     H:i in store time.
-	 * @param ?string                                               $batch_id Existing batch id, if any.
-	 * @param ?DateTimeImmutable                                    $now      Defaults to the current time.
+	 * @param array<int, array<string, mixed>> $items    As the owner typed them: new_price or rule {type, value}.
+	 * @param string                           $date     Y-m-d in store time.
+	 * @param string                           $time     H:i in store time.
+	 * @param ?string                          $batch_id Existing batch id, if any.
+	 * @param ?DateTimeImmutable               $now      Defaults to the current time.
 	 * @return array<string, mixed>|WP_Error
 	 */
 	public static function preview( array $items, string $date, string $time, ?string $batch_id = null, ?DateTimeImmutable $now = null ) {
@@ -101,8 +101,8 @@ final class Planner {
 	/**
 	 * One row per item, in order.
 	 *
-	 * @param array<int, array{product_id: int, new_price: string}> $items  The items.
-	 * @param string                                                $run_at UTC time of the batch.
+	 * @param array<int, array<string, mixed>> $items  The items.
+	 * @param string                           $run_at UTC time of the batch.
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function rows( array $items, string $run_at ): array {
@@ -111,8 +111,11 @@ final class Planner {
 		$seen    = array();
 		$rows    = array();
 		foreach ( array_values( $items ) as $i => $item ) {
-			$checked = Validator::check_item( $ids[ $i ], (string) $item['new_price'], $run_at, $waiting );
+			$checked = self::check( $ids[ $i ], $item, $run_at, $waiting );
 			$row     = self::row( $ids[ $i ], $checked );
+			if ( isset( $item['rule'] ) ) {
+				$row['rule'] = $item['rule'];
+			}
 			if ( isset( $seen[ $ids[ $i ] ] ) ) {
 				$row['errors'][] = __( 'Listed twice in this batch.', 'performant-scheduled-prices-for-woocommerce' );
 			}
@@ -120,6 +123,39 @@ final class Planner {
 			$rows[]             = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * Check one item; a rule item is first turned into a fixed price (F11).
+	 *
+	 * @param int                              $id      Product id.
+	 * @param array<string, mixed>             $item    A fixed price or a rule item.
+	 * @param string                           $run_at  UTC time of the batch.
+	 * @param array<int, array<string, mixed>> $waiting Waiting rows by product id.
+	 * @return array<string, mixed>
+	 */
+	private static function check( int $id, array $item, string $run_at, array $waiting ): array {
+		if ( ! isset( $item['rule'] ) ) {
+			return Validator::check_item( $id, (string) $item['new_price'], $run_at, $waiting );
+		}
+		$product = wc_get_product( $id );
+		$last    = $waiting[ $id ] ?? null;
+		$base    = $last && in_array( $last['status'], ChangeTable::WAITING, true )
+			? (string) $last['new_price']
+			: ( $product ? (string) $product->get_regular_price( 'edit' ) : '' );
+		$price   = RuleCalculator::apply( $base, (string) $item['rule']['type'], (string) $item['rule']['value'] );
+		if ( ! is_wp_error( $price ) ) {
+			// check_item() reads the owner's format; give the price back in it.
+			return Validator::check_item( $id, str_replace( '.', wc_get_price_decimal_separator(), $price ), $run_at, $waiting );
+		}
+		$checked = Validator::check_item( $id, '', $run_at, $waiting );
+		$empty   = __( 'Enter a new price.', 'performant-scheduled-prices-for-woocommerce' );
+		$errors  = array_values( array_diff( $checked['errors'], array( $empty ) ) );
+		if ( $checked['product'] || 'perfsp_rule_base' !== $price->get_error_code() ) {
+			array_unshift( $errors, $price->get_error_message() );
+		}
+		$checked['errors'] = $errors;
+		return $checked;
 	}
 
 	/**
