@@ -84,6 +84,19 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "A change started but didn't finish.", $text );
 	}
 
+	public function test_stuck_rows_are_counted_past_one_hundred() {
+		$stuck = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		for ( $i = 0; $i < 101; $i++ ) {
+			$this->row( 'applying', '-1 day', $stuck );
+		}
+		$this->assertStringContainsString( 'Changes needing a look: 101', Diagnostics::text() );
+	}
+
+	public function test_a_row_inside_the_stuck_window_is_not_counted() {
+		$this->row( 'applying', '-1 day', gmdate( 'Y-m-d H:i:s', time() - 60 ) );
+		$this->assertStringContainsString( 'Changes needing a look: 0', Diagnostics::text() );
+	}
+
 	public function test_settled_rows_are_listed_without_personal_data() {
 		$this->row( 'applied', '-1 day', gmdate( 'Y-m-d H:i:s' ) );
 		$text = Diagnostics::text();

@@ -49,6 +49,16 @@ final class Claim {
 	}
 
 	/**
+	 * The GMT time before which a claim counts as stuck: the same cut-off as needs_a_look(), for a query to use.
+	 *
+	 * @param DateTimeImmutable $now The time to measure from.
+	 * @return string 'Y-m-d H:i:s' in GMT.
+	 */
+	public static function stuck_before( DateTimeImmutable $now ): string {
+		return $now->modify( '-' . self::stuck_after() . ' seconds' )->format( 'Y-m-d H:i:s' );
+	}
+
+	/**
 	 * Whether a row is applying for longer than stuck_after(). Such a row is never applied again automatically.
 	 *
 	 * @param array<string, mixed>   $row The row, as ChangeTable returns it.
