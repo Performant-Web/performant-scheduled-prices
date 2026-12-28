@@ -14,12 +14,21 @@ const PLUGIN_PATH = 'plugins/performant-scheduled-prices-for-woocommerce/';
 const RTL_SRC = `wp-content/${ PLUGIN_PATH }tests/e2e/fixtures/rtl-switch.php`;
 const RTL = 'wp-content/mu-plugins/perfsp-rtl-switch.php';
 
-/** Hide what changes between runs: the due date and time in the lists, the date and time inputs, the WordPress version. */
+/**
+ * Hide what changes between runs: the due date and time in the lists, the date and time inputs, the
+ * WordPress version, and the preview's dates (its summary heading, its "when" line and its "when" cell).
+ * The preview's dates follow the clock, so they are masked rather than fixed: a fixed clock would hide
+ * the same problem in the tests instead of in the screen.
+ */
 function dynamicParts( page: Page ): Locator[] {
 	return [
 		page.locator( 'table.wp-list-table tbody td:nth-child(3)' ),
 		page.locator( 'input[type="date"], input[type="time"]' ),
 		page.locator( '#footer-upgrade' ),
+		page.locator( '#perfsp-preview-panel h2' ),
+		page.locator( '#perfsp-preview-panel p' ),
+		// The batch preview has no tick column, so its "when" cell is the third one (schedule-screen.js, cells.splice).
+		page.locator( '#perfsp-preview-panel tbody td:nth-child(3)' ),
 	];
 }
 
