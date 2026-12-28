@@ -169,17 +169,19 @@ final class ChangeTable {
 		if ( isset( $fields['reason'] ) ) {
 			$fields['reason'] = mb_substr( (string) $fields['reason'], 0, self::TEXT_LENGTH );
 		}
-		$sets   = array( 'status = %s' );
-		$values = array( $to );
+		// Table and column names go in as %i placeholders, never as interpolated text.
+		$sets   = array( '%i = %s' );
+		$values = array( 'status', $to );
 		foreach ( $fields as $column => $value ) {
-			$sets[]   = $column . ' = %s';
+			$sets[]   = '%i = %s';
+			$values[] = $column;
 			$values[] = (string) $value;
 		}
 		$values[] = $id;
 		$values[] = $from;
-		$table    = esc_sql( Installer::table() );
-		$sql      = "UPDATE {$table} SET " . implode( ', ', $sets ) . ' WHERE id = %d AND status = %s';
-		$done     = self::quietly(
+		array_unshift( $values, Installer::table() );
+		$sql  = 'UPDATE %i SET ' . implode( ', ', $sets ) . ' WHERE id = %d AND status = %s';
+		$done = self::quietly(
 			static function () use ( $wpdb, $sql, $values ) {
 				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Columns are from an allow-list; values are prepared.
 				return $wpdb->query( $wpdb->prepare( $sql, $values ) );
@@ -258,11 +260,10 @@ final class ChangeTable {
 	 */
 	public static function count_pending_before( string $gmt ): int {
 		global $wpdb;
-		$table = esc_sql( Installer::table() );
 		$total = self::quietly(
-			static function () use ( $wpdb, $table, $gmt ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- Table name from Installer; the value is prepared.
-				return $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s AND run_at_gmt < %s", self::PENDING, $gmt ) );
+			static function () use ( $wpdb, $gmt ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Table name and values are both prepared.
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status = %s AND run_at_gmt < %s', Installer::table(), self::PENDING, $gmt ) );
 			}
 		);
 		return (int) $total;
@@ -276,10 +277,10 @@ final class ChangeTable {
 	public static function count_by_status(): array {
 		global $wpdb;
 		$counts = array_fill_keys( array_merge( self::WAITING, self::SETTLED ), 0 );
-		$table  = esc_sql( Installer::table() );
 		$rows   = self::quietly(
-			static function () use ( $wpdb, $table ) {
-				return $wpdb->get_results( "SELECT status, COUNT(*) AS total FROM {$table} GROUP BY status", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- No values; table name from Installer.
+			static function () use ( $wpdb ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The table name is prepared as an identifier.
+				return $wpdb->get_results( $wpdb->prepare( 'SELECT status, COUNT(*) AS total FROM %i GROUP BY status', Installer::table() ), ARRAY_A );
 			}
 		);
 		foreach ( (array) $rows as $row ) {
@@ -316,12 +317,10 @@ final class ChangeTable {
 		if ( $user_id < 1 || $limit < 1 ) {
 			return 0;
 		}
-		$table = esc_sql( Installer::table() );
-		$sql   = "UPDATE {$table} SET created_by = 0 WHERE created_by = %d ORDER BY id ASC LIMIT %d";
-		$done  = self::quietly(
-			static function () use ( $wpdb, $sql, $user_id, $limit ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Table name from Installer; values are prepared.
-				return $wpdb->query( $wpdb->prepare( $sql, $user_id, $limit ) );
+		$done = self::quietly(
+			static function () use ( $wpdb, $user_id, $limit ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Table name and values are both prepared.
+				return $wpdb->query( $wpdb->prepare( 'UPDATE %i SET created_by = 0 WHERE created_by = %d ORDER BY id ASC LIMIT %d', Installer::table(), $user_id, $limit ) );
 			}
 		);
 		return false === $done ? 0 : (int) $done;
@@ -362,12 +361,12 @@ final class ChangeTable {
 		if ( $values[ count( $values ) - 1 ] < 1 ) {
 			return 0;
 		}
-		$table = esc_sql( Installer::table() );
-		$sql   = "DELETE FROM {$table} {$tail}";
-		$done  = self::quietly(
-			static function () use ( $wpdb, $sql, $values ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; values are prepared.
-				return $wpdb->query( $wpdb->prepare( $sql, $values ) );
+		$sql  = "DELETE FROM %i {$tail}";
+		$args = array_merge( array( Installer::table() ), $values );
+		$done = self::quietly(
+			static function () use ( $wpdb, $sql, $args ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; the table and values are prepared.
+				return $wpdb->query( $wpdb->prepare( $sql, $args ) );
 			}
 		);
 		return false === $done ? 0 : (int) $done;
@@ -382,12 +381,12 @@ final class ChangeTable {
 	 */
 	private static function select( string $tail, array $values ): array {
 		global $wpdb;
-		$table = esc_sql( Installer::table() );
-		$sql   = "SELECT * FROM {$table} {$tail}";
-		$rows  = self::quietly(
-			static function () use ( $wpdb, $sql, $values ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; values are prepared.
-				return $wpdb->get_results( $wpdb->prepare( $sql, $values ), ARRAY_A );
+		$sql  = "SELECT * FROM %i {$tail}";
+		$args = array_merge( array( Installer::table() ), $values );
+		$rows = self::quietly(
+			static function () use ( $wpdb, $sql, $args ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; the table and values are prepared.
+				return $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
 			}
 		);
 		return array_map( array( self::class, 'typed' ), (array) $rows );
