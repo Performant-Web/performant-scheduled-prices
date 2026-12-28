@@ -7,7 +7,7 @@
  * Requires PHP:      8.0
  * Requires Plugins:  woocommerce
  * WC requires at least: 11.2
- * WC tested up to:     11.3
+ * WC tested up to:     11.4.1
  * Author:            Performant
  * Author URI:        https://performantweb.com/
  * License:           GPL-2.0-or-later

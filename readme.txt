@@ -3,6 +3,7 @@ Tags: schedule price change, woocommerce, price increase, future price, bulk pri
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 8.0
+Requires Plugins: woocommerce
 Stable tag: 0.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +22,7 @@ WooCommerce's scheduler applies each change once, when it is due. If the schedul
 
 Undo, from the log, puts back the old regular price, as long as the applied price is still the one the plugin wrote.
 
-WooCommerce → Scheduled Prices has two tabs. Pending lists the changes waiting to apply, in due-time order, with Cancel for each. Log has one row per change: the old and new price, when it was due and when it ran, who scheduled it and the outcome. Settled log rows are removed after the number of days you set on the Log tab (365 by default). Pending changes are never removed.
+WooCommerce → Scheduled Prices has two tabs. Pending lists the changes waiting to apply, in due-time order, with Cancel for each. Log has one row per change: the old and new price, when it was due and when it ran, who scheduled it and the outcome. Settled log rows are removed after the number of days you set on the Log tab (365 by default). The log also keeps at most 10,000 settled rows, so the oldest go first when there are more. Pending changes are never removed.
 
 Several changes can be scheduled for one product, each later than the one before it. Raise or lower a price by a percentage or an amount, shown as old → new before anything is saved. Pick a whole category or tag, up to 200 rows. Import a CSV file into the same preview, or export the Pending list or the Log as CSV.
 
@@ -29,9 +30,17 @@ What it does not do:
 
 * It does not touch sale prices or schedule sales. WooCommerce runs those.
 * It changes only the regular price. It does not change a product's type, stock, title or any other field.
-* It does not apply a change that is not later than the one before it for the same product.
+* It does not save a change that is not later than the one before it for the same product.
 * It sends no email when a change is applied.
 * It does not keep an EU Omnibus price history.
+
+== External services ==
+
+This plugin makes no outside requests. It sends nothing off your site, and it has no telemetry. The Copy diagnostics text is shown on your screen and is sent only if you paste it yourself.
+
+== Privacy ==
+
+When a store manager schedules a price change, the plugin stores their WordPress user ID with the change so the Log can show who scheduled it. It stores nothing about shoppers. Tools → Export Personal Data lists the changes a user scheduled. Tools → Erase Personal Data removes the user ID from those changes; the Log keeps the rows and shows "Deleted user". The plugin suggests privacy-policy text for this under Settings → Privacy.
 
 == Frequently Asked Questions ==
 
