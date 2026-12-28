@@ -159,20 +159,7 @@ final class Diagnostics {
 		if ( ! ChangeTable::exists() ) {
 			return 0;
 		}
-		$rows = ChangeTable::query(
-			array(
-				'statuses' => array( ChangeTable::APPLYING ),
-				'per_page' => 100,
-			)
-		);
-		return count(
-			array_filter(
-				$rows,
-				static function ( array $row ) use ( $now ): bool {
-					return Claim::needs_a_look( $row, $now );
-				}
-			)
-		);
+		return ChangeTable::count_stuck( Claim::stuck_before( $now ) );
 	}
 
 	/**

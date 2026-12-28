@@ -270,6 +270,22 @@ final class ChangeTable {
 	}
 
 	/**
+	 * How many applying rows were claimed before a time, i.e. are stuck (one COUNT, no rows loaded).
+	 *
+	 * @param string $before_gmt Cut-off, 'Y-m-d H:i:s' in GMT; see Claim::stuck_before().
+	 */
+	public static function count_stuck( string $before_gmt ): int {
+		global $wpdb;
+		$total = self::quietly(
+			static function () use ( $wpdb, $before_gmt ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Table name and values are both prepared; NULL claim times never match.
+				return $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status = %s AND applied_at_gmt < %s', Installer::table(), self::APPLYING, $before_gmt ) );
+			}
+		);
+		return (int) $total;
+	}
+
+	/**
 	 * Rows per status, every status present.
 	 *
 	 * @return array<string, int>
