@@ -97,6 +97,13 @@ class ChainApplyTest extends WP_UnitTestCase {
 	/**
 	 * The put-back runs inside the action for the same change, so that action is still in-progress when
 	 * Action Scheduler is asked for a new unique one. The runner claims the action first, as on a live site.
+	 *
+	 * Why the new action must be a new row: Action Scheduler 4.2.0 (WooCommerce's bundled copy,
+	 * classes/data-stores/ActionScheduler_DBStore.php) guards a unique insert with
+	 * build_where_clause_for_insert() (lines 299-325), which selects an existing row whose status is
+	 * STATUS_PENDING *or* STATUS_RUNNING with the same hook, group_id and args. The running action would match,
+	 * so a unique put-back is refused and returns 0. The put-back must therefore be scheduled non-unique, and
+	 * only when no pending action exists for the row.
 	 */
 	public function test_the_put_back_gets_a_new_action_when_the_runner_runs_the_second_change() {
 		$id        = Products::simple( '10.00' );
@@ -116,6 +123,16 @@ class ChainApplyTest extends WP_UnitTestCase {
 		$this->assertSame( 'pending', ChangeTable::get( $b )['status'] );
 		$this->assertTrue( (bool) as_has_scheduled_action( Scheduler::HOOK, array( $b ), Scheduler::GROUP ) );
 		$this->assertNotSame( $action_id, $this->pending_action_id( $b ), 'The new action must be a new row, not the one that ran.' );
+		$pending = as_get_scheduled_actions(
+			array(
+				'hook'   => Scheduler::HOOK,
+				'args'   => array( $b ),
+				'group'  => Scheduler::GROUP,
+				'status' => 'pending',
+			),
+			ARRAY_A
+		);
+		$this->assertCount( 1, $pending, 'Exactly one pending action for the change.' );
 		$this->assertSame( '10.00', wc_get_product( $id )->get_regular_price() );
 	}
 
