@@ -7,7 +7,7 @@
 | Slug | `performant-scheduled-prices-for-woocommerce` (free on WordPress.org when checked 2026-12-25; `performant-scheduled-prices` also free; recheck before submission) |
 | Status | approved 2026-12-25 |
 | Category | store-operations |
-| Last updated | 2026-12-26 (v0.2 added) |
+| Last updated | 2026-12-28 (release gate: readme, rollback note; v0.2 added 2026-12-26) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`); WooCommerce: the floor in that file |
 | Research | factory `research/performant-scheduled-prices.md` (figures of 2026-12-25) |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -394,7 +394,7 @@ Edge cases: a variation of a deleted parent; a variation whose parent is trashed
 
 ## 14. Install, upgrade, deactivate, uninstall
 
-Install creates the table and the nightly event. Upgrade runs `dbDelta` by `perfsp_db_version`; no released version exists. **Deactivate** keeps all data and removes the nightly event. Pending changes do not apply while the plugin is off. On reactivation, overdue changes apply on the next tick, as for a late run, unless the owner cancels them first; the list marks them overdue. **Uninstall** removes the table, options, actions and events unless "keep" is ticked.
+Install creates the table and the nightly event. Upgrade runs `dbDelta` by `perfsp_db_version`; no released version exists. **Deactivate** keeps all data and removes the nightly event. Pending changes do not apply while the plugin is off. On reactivation, overdue changes apply on the next tick, as for a late run, unless the owner cancels them first; the list marks them overdue. **Uninstall** removes the table, options, actions and events unless "keep" is ticked. The rollback steps and the full list of what the plugin leaves in the database are in `docs/ROLLBACK.md`.
 
 ## 15. Open questions
 
