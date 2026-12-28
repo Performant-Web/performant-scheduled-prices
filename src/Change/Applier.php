@@ -86,10 +86,32 @@ final class Applier {
 	 */
 	private static function put_back( int $change_id ): string {
 		ChangeTable::transition( $change_id, ChangeTable::APPLYING, ChangeTable::PENDING );
-		if ( function_exists( 'as_schedule_single_action' ) ) {
-			as_schedule_single_action( time() + 60, Scheduler::HOOK, array( $change_id ), Scheduler::GROUP, true );
+		if ( function_exists( 'as_schedule_single_action' ) && ! self::has_pending_action( $change_id ) ) {
+			// Not unique: the action running now has the same hook, group and args, and Action Scheduler's
+			// unique insert refuses while it is in-progress (ActionScheduler_DBStore::build_where_clause_for_insert()).
+			// The change would then stay pending with no action. The pending check keeps this to one action.
+			as_schedule_single_action( time() + 60, Scheduler::HOOK, array( $change_id ), Scheduler::GROUP, false );
 		}
 		return self::NOT_CLAIMED;
+	}
+
+	/**
+	 * Whether a pending Action Scheduler action already exists for this change row.
+	 *
+	 * @param int $change_id The row id.
+	 */
+	private static function has_pending_action( int $change_id ): bool {
+		return ! empty(
+			as_get_scheduled_actions(
+				array(
+					'hook'   => Scheduler::HOOK,
+					'args'   => array( $change_id ),
+					'group'  => Scheduler::GROUP,
+					'status' => 'pending',
+				),
+				ARRAY_A
+			)
+		);
 	}
 
 	/**
