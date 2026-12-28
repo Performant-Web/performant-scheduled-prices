@@ -183,7 +183,7 @@ final class ChangeTable {
 		$sql  = 'UPDATE %i SET ' . implode( ', ', $sets ) . ' WHERE id = %d AND status = %s';
 		$done = self::quietly(
 			static function () use ( $wpdb, $sql, $values ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Columns are from an allow-list; values are prepared.
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- SET columns come from TRANSITION_FIELDS; table and values are prepared.
 				return $wpdb->query( $wpdb->prepare( $sql, $values ) );
 			}
 		);
@@ -381,7 +381,7 @@ final class ChangeTable {
 		$args = array_merge( array( Installer::table() ), $values );
 		$done = self::quietly(
 			static function () use ( $wpdb, $sql, $args ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; the table and values are prepared.
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Tail is built from allow-lists (statuses, ORDER_COLUMNS, ASC/DESC); table and values are prepared.
 				return $wpdb->query( $wpdb->prepare( $sql, $args ) );
 			}
 		);
@@ -401,7 +401,7 @@ final class ChangeTable {
 		$args = array_merge( array( Installer::table() ), $values );
 		$rows = self::quietly(
 			static function () use ( $wpdb, $sql, $args ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Tail is built here from allow-lists; the table and values are prepared.
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Tail is built from allow-lists (statuses, ORDER_COLUMNS, ASC/DESC); table and values are prepared.
 				return $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
 			}
 		);
