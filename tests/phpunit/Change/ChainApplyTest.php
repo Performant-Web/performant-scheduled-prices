@@ -23,6 +23,13 @@ use WP_UnitTestCase;
  */
 class ChainApplyTest extends WP_UnitTestCase {
 
+	/**
+	 * The store use_db_store() replaced, to put back.
+	 *
+	 * @var ActionScheduler_Store|null
+	 */
+	private $old_store = null;
+
 	public function set_up() {
 		parent::set_up();
 		Products::skip_without_woocommerce( $this );
@@ -38,6 +45,12 @@ class ChainApplyTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		if ( null !== $this->old_store ) {
+			$prop = new \ReflectionProperty( ActionScheduler_Store::class, 'store' );
+			$prop->setAccessible( true );
+			$prop->setValue( null, $this->old_store );
+			$this->old_store = null;
+		}
 		as_unschedule_all_actions( Scheduler::HOOK );
 		$this->drop_table();
 		delete_option( Installer::VERSION_OPTION );
@@ -100,12 +113,18 @@ class ChainApplyTest extends WP_UnitTestCase {
 	 *
 	 * Why the new action must be a new row: Action Scheduler 4.2.0 (WooCommerce's bundled copy,
 	 * classes/data-stores/ActionScheduler_DBStore.php) guards a unique insert with
-	 * build_where_clause_for_insert() (lines 299-325), which selects an existing row whose status is
+	 * build_where_clause_for_insert() (lines 292-326), which selects an existing row whose status is
 	 * STATUS_PENDING *or* STATUS_RUNNING with the same hook, group_id and args. The running action would match,
 	 * so a unique put-back is refused and returns 0. The put-back must therefore be scheduled non-unique, and
 	 * only when no pending action exists for the row.
+	 *
+	 * Why this test forces ActionScheduler_DBStore: PHPUnit loads ActionScheduler_HybridStore, which has no
+	 * save_unique_action(). ActionScheduler_ActionFactory::store_unique_action() then falls back to find_action()
+	 * for a PENDING row only, so an in-progress action never blocks and the insert is not unique at all (the
+	 * SQL carries no unique_key and `WHERE ( SELECT NULL FROM DUAL ) IS NULL`). The live site uses the DB store.
 	 */
 	public function test_the_put_back_gets_a_new_action_when_the_runner_runs_the_second_change() {
+		$this->use_db_store();
 		$id        = Products::simple( '10.00' );
 		$ids       = $this->chain( $id );
 		$b         = $ids[1];
@@ -134,6 +153,51 @@ class ChainApplyTest extends WP_UnitTestCase {
 		);
 		$this->assertCount( 1, $pending, 'Exactly one pending action for the change.' );
 		$this->assertSame( '10.00', wc_get_product( $id )->get_regular_price() );
+	}
+
+	public function test_two_pending_actions_for_one_change_apply_it_once() {
+		$id  = Products::simple( '10.00' );
+		$ids = $this->chain( $id );
+		$a   = $ids[0];
+		as_unschedule_all_actions( Scheduler::HOOK, array( $a ), Scheduler::GROUP );
+		as_schedule_single_action( time() - 60, Scheduler::HOOK, array( $a ), Scheduler::GROUP, true );
+		as_schedule_single_action( time() - 60, Scheduler::HOOK, array( $a ), Scheduler::GROUP, false );
+		$pending = ActionScheduler::store()->query_actions(
+			array(
+				'hook'   => Scheduler::HOOK,
+				'args'   => array( $a ),
+				'group'  => Scheduler::GROUP,
+				'status' => ActionScheduler_Store::STATUS_PENDING,
+			)
+		);
+		$this->assertCount( 2, $pending );
+
+		$writes = 0;
+		$count  = static function () use ( &$writes, $id ) {
+			$args = func_get_args();
+			if ( (int) $args[1] === $id && '_regular_price' === $args[2] ) {
+				++$writes;
+			}
+		};
+		add_action( 'updated_post_meta', $count, 10, 4 );
+		ActionScheduler::runner()->process_action( (int) $pending[0], 'test' );
+		ActionScheduler::runner()->process_action( (int) $pending[1], 'test' );
+		remove_action( 'updated_post_meta', $count, 10 );
+
+		$this->assertSame( '12.00', wc_get_product( $id )->get_regular_price() );
+		$this->assertSame( 1, $writes, 'The regular price is written once.' );
+		$this->assertSame( ChangeTable::APPLIED, ChangeTable::get( $a )['status'] );
+		$this->assertSame( Applier::NOT_CLAIMED, Applier::run( $a ) );
+	}
+
+	/**
+	 * Make Action Scheduler use the DB store for this test, as a live site does, and put the old store back after.
+	 */
+	private function use_db_store(): void {
+		$prop = new \ReflectionProperty( ActionScheduler_Store::class, 'store' );
+		$prop->setAccessible( true );
+		$this->old_store = $prop->getValue();
+		$prop->setValue( null, new \ActionScheduler_DBStore() );
 	}
 
 	public function test_undo_of_the_first_is_refused_after_the_second_applied() {
