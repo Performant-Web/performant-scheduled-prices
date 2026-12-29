@@ -65,6 +65,17 @@ async function shootThreeScreens( page: Page, lab: LabProducts, suffix: string )
 		await page.getByRole( 'button', { name: 'Preview' } ).click();
 		await expect( page.locator( '#perfsp-preview-panel tbody tr' ) ).toHaveCount( 1 );
 		await expectScreen( page, `schedule-preview-${ suffix }` );
+		// Proof that the masks hide every date: one day later must give the same picture, so the same baseline.
+		// Wait for the panel text to change, so the second shot is not of the stale preview.
+		const panel = page.locator( '#perfsp-preview-panel' );
+		const firstText = await panel.innerText();
+		await panel.getByRole( 'button', { name: 'Back to edit' } ).click();
+		const laterDay = new Date( Date.now() + 3 * 86400000 ).toISOString().slice( 0, 10 );
+		await page.getByLabel( 'Date' ).fill( laterDay );
+		await page.getByRole( 'button', { name: 'Preview' } ).click();
+		await expect( panel ).not.toHaveText( firstText );
+		await expect( page.locator( '#perfsp-preview-panel tbody tr' ) ).toHaveCount( 1 );
+		await expectScreen( page, `schedule-preview-${ suffix }` );
 	} );
 }
 
