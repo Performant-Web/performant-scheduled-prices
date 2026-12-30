@@ -1,4 +1,5 @@
 === Performant Scheduled Prices for WooCommerce ===
+Contributors: performantweb
 Tags: schedule price change, woocommerce, price increase, future price, bulk price
 Requires at least: 6.8
 Tested up to: 7.2
