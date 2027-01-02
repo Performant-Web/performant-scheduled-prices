@@ -46,8 +46,7 @@ class ChainApplyTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		if ( null !== $this->old_store ) {
-			$prop = new \ReflectionProperty( ActionScheduler_Store::class, 'store' );
-			$prop->setAccessible( true );
+			$prop = perfsp_accessible( new \ReflectionProperty( ActionScheduler_Store::class, 'store' ) );
 			$prop->setValue( null, $this->old_store );
 			$this->old_store = null;
 		}
@@ -194,8 +193,7 @@ class ChainApplyTest extends WP_UnitTestCase {
 	 * Make Action Scheduler use the DB store for this test, as a live site does, and put the old store back after.
 	 */
 	private function use_db_store(): void {
-		$prop = new \ReflectionProperty( ActionScheduler_Store::class, 'store' );
-		$prop->setAccessible( true );
+		$prop            = perfsp_accessible( new \ReflectionProperty( ActionScheduler_Store::class, 'store' ) );
 		$this->old_store = $prop->getValue();
 		$prop->setValue( null, new \ActionScheduler_DBStore() );
 	}

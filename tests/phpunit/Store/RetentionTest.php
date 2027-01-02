@@ -163,8 +163,7 @@ class RetentionTest extends WP_UnitTestCase {
 	 * Clear ChangeTable's per-request table check.
 	 */
 	private function forget_exists(): void {
-		$property = new \ReflectionProperty( ChangeTable::class, 'exists' );
-		$property->setAccessible( true );
+		$property = perfsp_accessible( new \ReflectionProperty( ChangeTable::class, 'exists' ) );
 		$property->setValue( null, null );
 	}
 
